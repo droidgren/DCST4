@@ -198,7 +198,7 @@ namespace DCST4
 
         private void PerformanceSettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            new PerformanceSettingsDialog(new PerformanceSettingsViewModel(_viewModel.Performance)) { Owner = this }.ShowDialog();
+            new PerformanceSettingsDialog(new PerformanceSettingsViewModel(_viewModel.Performance, _viewModel.BuildDiskWall(), _viewModel.SetDiskWall)) { Owner = this }.ShowDialog();
         }
 
         private async void CompareRunsButton_Click(object sender, RoutedEventArgs e)

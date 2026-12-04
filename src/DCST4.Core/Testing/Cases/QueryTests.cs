@@ -62,7 +62,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>Whether what was stored can be found: the "indexed" step of the chain.</summary>
-    public sealed class QueryIndexTest : ITestCase
+    public sealed class QueryIndexTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "query-index";
         public string Name => "C-FIND: stored objects are indexed";
@@ -128,7 +128,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>Which levels work under which root.</summary>
-    public sealed class QueryLevelsTest : ITestCase
+    public sealed class QueryLevelsTest : ITestCase, INeedsStoredObjects
     {
         private static readonly DicomQueryRetrieveLevel[] Levels = { DicomQueryRetrieveLevel.Patient, DicomQueryRetrieveLevel.Study, DicomQueryRetrieveLevel.Series, DicomQueryRetrieveLevel.Image };
 
@@ -232,7 +232,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>Which return keys the system fills in, of a broad set per level.</summary>
-    public sealed class QueryReturnKeysTest : ITestCase
+    public sealed class QueryReturnKeysTest : ITestCase, INeedsStoredObjects
     {
         private sealed class Key
         {

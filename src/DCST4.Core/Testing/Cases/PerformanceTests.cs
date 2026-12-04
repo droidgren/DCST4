@@ -53,6 +53,7 @@ namespace DCST4.Core.Testing.Cases
                 PlannedInstances = settings.PlannedInstances(Mode),
                 PlannedMegabytes = Math.Round(settings.PlannedMegabytes(Mode), 1),
                 OutstandingRequested = settings.Outstanding > 1 ? settings.Outstanding : (int?)null,
+                DiskWall = context.Session.DiskWallFor(context.Profile),
             };
             result.Performance = performance;
 

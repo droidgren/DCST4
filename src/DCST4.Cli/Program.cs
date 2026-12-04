@@ -95,6 +95,7 @@ namespace DCST4.Cli
                 return Refuse(ex.Message);
             }
 
+            profile.DiskWall = arguments.DiskWallOver(profile.DiskWall);
             var problem = profile.Validate();
             if (problem != null) return Refuse("The profile cannot be used: " + problem);
 
@@ -109,6 +110,18 @@ namespace DCST4.Cli
                 if (loadProblem != null) return Refuse("The load settings cannot be used: " + loadProblem);
                 Console.WriteLine($"Plan for the {mode.ToString().ToLowerInvariant()} test: " + arguments.Load.DescribePlan(mode, target));
             }
+
+            // disk-wall writes gigabytes on this computer, so where and how much is checked and printed first.
+            if (tests.Any(t => t is DCST4.Core.Testing.Cases.DiskWallTest))
+            {
+                var diskProblem = arguments.Disk.Validate();
+                if (diskProblem != null) return Refuse("disk-wall cannot run: " + diskProblem);
+                Console.WriteLine("Plan for the disk test: " + arguments.Disk.DescribePlan());
+            }
+
+            // A test that needs what a store test stored would only end in INDETERMINATE. Said, and the run goes on.
+            var missingStore = TestCatalog.DescribeMissingStoreTest(TestCatalog.MissingStoreTest(tests));
+            if (missingStore != null) Console.WriteLine("Warning: " + missingStore);
 
             // Before anything is sent, so that a test run never ends with nowhere to put its results.
             try
@@ -136,6 +149,7 @@ namespace DCST4.Cli
                 ArtimWaitSeconds = arguments.ArtimWaitSeconds,
                 FaultSettleSeconds = arguments.FaultSettleSeconds,
                 Load = arguments.Load,
+                Disk = arguments.Disk.Clone(),
                 MetricsFolder = arguments.OutputFolder,
                 // Under --out and kept, so that what was sent and retrieved can be looked at afterwards.
                 WorkFolder = Path.Combine(arguments.OutputFolder, "work-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture)),

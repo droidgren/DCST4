@@ -313,7 +313,7 @@ namespace DCST4.Tests
 
             check("Result class names are the ones in the result files",
                 string.Join(",", Enum.GetNames(typeof(TestResultClass))) == "PASS,FAIL,NOT_SUPPORTED,EXPECTED_FAILURE,TIMEOUT,INDETERMINATE,TOOL_ERROR", null);
-            check("Categories", string.Join(",", Enum.GetNames(typeof(TestCategory))) == "Capability,Integrity,Limits,Performance", null);
+            check("Categories", string.Join(",", Enum.GetNames(typeof(TestCategory))) == "Capability,Integrity,Limits,Performance,Disk", null);
             check("Test ids are unique", TestCatalog.All.Select(t => t.Id).Distinct().Count() == TestCatalog.All.Count, null);
             var undescribed = TestCatalog.All.Where(t => string.IsNullOrWhiteSpace(t.Description) || !t.Description.EndsWith(".") || t.Description.Contains("\n")).Select(t => t.Id).ToList();
             check("Every test describes itself in a sentence or two", undescribed.Count == 0, string.Join(", ", undescribed));

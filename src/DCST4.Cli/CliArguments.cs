@@ -63,6 +63,18 @@ namespace DCST4.Cli
             "  --tta-sample <n>                 Query for 1 in n stored instances, for time-to-available. 0 is off. Default 50\n" +
             "  --tta-interval <seconds>         How often the sampled instances are queried. Default 2\n" +
             "  --tta-timeout <seconds>          How long a sampled instance may take to be found. Default 60\n" +
+            "  --disk-wall-mbps <n>             The disk wall of the destination's host in MB/s, measured there, for example with fio.\n" +
+            "                                   Replaces the profile's diskWall. The load tests show their throughput as a share of it\n" +
+            "  --disk-wall-files <n>            The same, in small files created and flushed per second\n" +
+            "\n" +
+            "Options of run for disk-wall (category Disk), which measures a folder's disk on this computer without DICOM.\n" +
+            "It is not part of 'all'. Load tests after it in the same run use what it measured as the disk wall.\n" +
+            "  --disk-folder <folder>           The folder to measure. Required for disk-wall. A new folder is made in it and deleted\n" +
+            "  --disk-size <MB>                 The sequential file, which the random writes then land in. Default 1024\n" +
+            "  --disk-files <n>                 Small files, each written, flushed and closed before the next. Default 500\n" +
+            "  --disk-file-size <KB>            The size of a small file. Default 128\n" +
+            "  --disk-fsyncs <n>                4 KB writes, each flushed, for the flush latency. Default 500\n" +
+            "  --disk-random <time>             How long the random 4 KB writes run. Default 10 s\n" +
             "\n" +
             "Options of run and generate for the images that are made:\n" +
             "  --realism off|low|normal|high    Off (default) draws the flat test pattern. The others draw the modality's shape, texture\n" +
@@ -106,6 +118,23 @@ namespace DCST4.Cli
         public int ArtimWaitSeconds { get; private set; } = DCST4.Core.Testing.TestRunOptions.DefaultArtimWaitSeconds;
         public int FaultSettleSeconds { get; private set; } = DCST4.Core.Testing.TestRunOptions.DefaultFaultSettleSeconds;
         public DCST4.Core.Performance.LoadSettings Load { get; } = new DCST4.Core.Performance.LoadSettings();
+        /// <summary>What disk-wall writes, and where. Its folder is null until --disk-folder gives one.</summary>
+        public DCST4.Core.Disk.DiskProbeSettings Disk { get; } = new DCST4.Core.Disk.DiskProbeSettings();
+        /// <summary>--disk-wall-mbps, which replaces the profile's value. Null when not given.</summary>
+        public double? DiskWallMegabytesPerSecond { get; private set; }
+        /// <summary>--disk-wall-files, which replaces the profile's value. Null when not given.</summary>
+        public double? DiskWallFilesPerSecond { get; private set; }
+
+        /// <summary>The profile's disk wall with --disk-wall-mbps and --disk-wall-files on top. Null when there is none.</summary>
+        public DCST4.Core.Disk.DiskWall DiskWallOver(DCST4.Core.Disk.DiskWall profileWall)
+        {
+            if (DiskWallMegabytesPerSecond == null && DiskWallFilesPerSecond == null) return profileWall;
+            var wall = profileWall?.Clone() ?? new DCST4.Core.Disk.DiskWall();
+            if (DiskWallMegabytesPerSecond.HasValue) wall.MegabytesPerSecond = DiskWallMegabytesPerSecond.Value;
+            if (DiskWallFilesPerSecond.HasValue) wall.FilesPerSecond = DiskWallFilesPerSecond.Value;
+            if (profileWall == null) wall.Note = "given on the command line";
+            return wall;
+        }
         public RealismLevel Realism { get; private set; } = RealismLevel.Off;
         /// <summary>Null when every encoder is at its default.</summary>
         public LossyCompressionSettings Lossy => _lossy.IsDefault ? null : _lossy;
@@ -217,6 +246,27 @@ namespace DCST4.Cli
                 case "--tta-sample": if (!TryWhole(name, value, out whole, out error)) return false; load.SampleEvery = whole; return true;
                 case "--tta-interval": if (!TryNumber(name, value, out number, out error)) return false; load.PollIntervalSeconds = number; return true;
                 case "--tta-timeout": if (!TryNumber(name, value, out number, out error)) return false; load.PollTimeoutSeconds = number; return true;
+                default: return null;
+            }
+        }
+
+        /// <summary>The options of disk-wall and the disk wall. Returns false with an error, true if the option was one of them, null if it was not.</summary>
+        private bool? TryDiskOption(string name, string value, out string error)
+        {
+            error = null;
+            var disk = Disk;
+            int whole;
+            double number;
+            switch (name)
+            {
+                case "--disk-folder": disk.Folder = value; return true;
+                case "--disk-size": if (!TryWhole(name, value, out whole, out error)) return false; disk.SequentialMegabytes = whole; return true;
+                case "--disk-files": if (!TryWhole(name, value, out whole, out error)) return false; disk.SmallFiles = whole; return true;
+                case "--disk-file-size": if (!TryWhole(name, value, out whole, out error)) return false; disk.SmallFileKilobytes = whole; return true;
+                case "--disk-fsyncs": if (!TryWhole(name, value, out whole, out error)) return false; disk.FsyncCount = whole; return true;
+                case "--disk-random": if (!TryDuration(name, value, out number, out error)) return false; disk.RandomSeconds = number; return true;
+                case "--disk-wall-mbps": if (!TryNumber(name, value, out number, out error)) return false; DiskWallMegabytesPerSecond = number; return true;
+                case "--disk-wall-files": if (!TryNumber(name, value, out number, out error)) return false; DiskWallFilesPerSecond = number; return true;
                 default: return null;
             }
         }
@@ -337,7 +387,10 @@ namespace DCST4.Cli
                         if (image == false) return null;
                         var load = parsed.TryLoadOption(name.ToLowerInvariant(), value, out error);
                         if (load == true) break;
-                        if (load == null) error = $"Unknown option {name}.";
+                        if (load == false) return null;
+                        var disk = parsed.TryDiskOption(name.ToLowerInvariant(), value, out error);
+                        if (disk == true) break;
+                        if (disk == null) error = $"Unknown option {name}.";
                         return null;
                 }
             }

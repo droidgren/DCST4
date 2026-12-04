@@ -18,8 +18,9 @@ namespace DCST4.Core.Testing
         public const string Limits = "Limits";
         public const string Faults = "Faults";
         public const string Performance = "Performance";
+        public const string Disk = "Disk";
 
         /// <summary>In the order they are shown. Within a group the tests keep their catalog order, which is the order they run in.</summary>
-        public static IReadOnlyList<string> All { get; } = new[] { Association, Store, Query, Retrieve, Commitment, Duplicates, Tls, Limits, Faults, Performance };
+        public static IReadOnlyList<string> All { get; } = new[] { Association, Store, Query, Retrieve, Commitment, Duplicates, Tls, Limits, Faults, Performance, Disk };
     }
 }

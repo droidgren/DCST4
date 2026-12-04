@@ -201,6 +201,56 @@
             </Grid>
         </GroupBox>
 
+        <GroupBox Header="Disk wall" Padding="6,4" Margin="0,8,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Label Grid.Row="0" Content="Destination's disk wall:" ToolTip="{Binding ToolTip, ElementName=WallMegabytesBox}"/>
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal">
+                    <TextBox x:Name="WallMegabytesBox" Width="70" Text="{Binding WallMegabytesPerSecond, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="How fast the storage of the destination's host is on its own, without DICOM: sequential write to durable storage in MB/s, and files of about one object created, written and flushed one by one per second. Measure it on that host, with fio or diskspd, or with Measure disk wall on the Performance tab when DCST4 runs there. The load tests then show stored/s and MB/s as a share of it, so a number from one host says something on another. Kept with the destination when you click Save beside the profile. 0 is not known.&#x0a;&#x0a;Default: 0 and 0, no wall."/>
+                    <TextBlock Style="{StaticResource Unit}" Text="MB/s" Margin="6,0,12,0"/>
+                    <TextBox x:Name="WallFilesBox" Width="70" Text="{Binding WallFilesPerSecond, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=WallMegabytesBox}"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="files/s, measured on the destination's host (0 is not known)"/>
+                </StackPanel>
+
+                <Label Grid.Row="1" Content="Measured with:" ToolTip="{Binding ToolTip, ElementName=WallNoteBox}"/>
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="WallNoteBox" Text="{Binding WallNote, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="A note on how the disk wall was measured, for example fio on the PACS host, 2026-12-04. It is shown with the wall in the plan and the report.&#x0a;&#x0a;Default: empty."/>
+
+                <Label Grid.Row="2" Content="Measure disk wall in:" ToolTip="{Binding ToolTip, ElementName=DiskFolderBox}"/>
+                <DockPanel Grid.Row="2" Grid.Column="1">
+                    <Button DockPanel.Dock="Right" Content="Browse..." Width="70" Margin="6,2,0,2" Click="BrowseDiskFolderButton_Click"/>
+                    <TextBox x:Name="DiskFolderBox" Text="{Binding DiskFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="The folder whose disk Measure disk wall measures, on this computer. Choose one on the disk the destination stores on: DCST4 must run on the destination's host, or the folder must be its storage share, for the result to be its disk wall. A new folder is made in it and deleted afterwards. Nothing is sent to the destination.&#x0a;&#x0a;Default: empty, which has to be filled in before measuring."/>
+                </DockPanel>
+
+                <Label Grid.Row="3" Content="It writes:" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal">
+                    <TextBox x:Name="DiskMegabytesBox" Width="50" Text="{Binding DiskMegabytes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="What Measure disk wall does, in this order: one file of this many MB in 1 MiB writes, flushed to the disk, for the sequential write; then this many small files of this size, each written, flushed and closed before the next, as a PACS stores an instance; then this many 4 KB writes, each flushed, for the flush latency; and last random 4 KB writes into the first file, written through, for this many seconds. 1 MB is 1,000,000 bytes.&#x0a;&#x0a;Default: 1024 MB, 500 files of 128 KB, 500 flushes and 10 s."/>
+                    <TextBlock Style="{StaticResource Unit}" Text="MB," Margin="4,0,8,0"/>
+                    <TextBox Width="45" Text="{Binding DiskFiles, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="files of" Margin="4,0,4,0"/>
+                    <TextBox Width="45" Text="{Binding DiskFileKilobytes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="KB," Margin="4,0,8,0"/>
+                    <TextBox Width="45" Text="{Binding DiskFsyncs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="flushes, random writes for" Margin="4,0,4,0"/>
+                    <TextBox Width="35" Text="{Binding DiskRandomSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="s" Margin="4,0,0,0"/>
+                </StackPanel>
+            </Grid>
+        </GroupBox>
+
         <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#FF505050"
                    Text="Which result files a run writes, and where, is set in Settings &gt; Test and Performance Results."/>
 

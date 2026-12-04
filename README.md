@@ -1,6 +1,6 @@
 # DCST4 – DICOM C-Store Tester 4
 
-![Version](https://img.shields.io/badge/version-1.13.0-blue) ![Platform](https://img.shields.io/badge/platform-.NET%20Framework%204.8%20WPF-512BD4) ![fo-dicom](https://img.shields.io/badge/fo--dicom-5.2.6-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![Version](https://img.shields.io/badge/version-1.14.0-blue) ![Platform](https://img.shields.io/badge/platform-.NET%20Framework%204.8%20WPF-512BD4) ![fo-dicom](https://img.shields.io/badge/fo--dicom-5.2.6-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 A Windows tool for testing a PACS or any DICOM Storage SCP. It generates clearly marked test images that behave like the output of a real modality, and sends them with C-STORE.
 
@@ -20,6 +20,7 @@ For querying a Modality Worklist check out [DMWLT4](https://github.com/droidgren
   * [Storage Commitment](#storage-commitment)
   * [Limits and faults](#limits-and-faults)
   * [Performance](#performance)
+    * [The disk wall](#the-disk-wall)
   * [Reports and comparison](#reports-and-comparison)
 * [Test datasets](#test-datasets)
 * [Generated tags](#generated-tags)
@@ -62,6 +63,7 @@ For querying a Modality Worklist check out [DMWLT4](https://github.com/droidgren
 - **Storage Commitment:** asks the PACS to commit to what it stored, with N-ACTION, and takes its N-EVENT-REPORT either on the same association or on one the PACS opens to this computer. It records which way the PACS used, how long the report took and the Failure Reason of each instance that was not committed. See [Storage Commitment](#storage-commitment).
 - **Limits and faults:** finds how many associations the PACS holds at once, how long it keeps an idle association or a connection that never sends a request, and whether it keeps to the maximum PDU length it announces. Breaks a C-STORE off on purpose in three ways, and checks what the PACS kept and how it takes the retry. With TLS, checks that a client certificate from an unknown authority or an expired one is refused. See [Limits and faults](#limits-and-faults).
 - **Performance:** throughput and latency under load, on N parallel associations, from images encoded in advance with new UIDs for every send. A ramp of 1, 2, 4, 8 ... associations finds where the PACS saturates, a soak of hours writes snapshots as it goes and flags degradation, and time-to-available says how soon a stored image can be found. A live chart on the Performance tab, and the plan of how many objects will be stored before anything is sent. The mix `custom` sends the object described on the Exam tab. See [Performance](#performance).
+- **Disk wall:** the load tests' stored/s and MB/s can be read as a share of how fast the storage of the PACS's host is without DICOM, so a number from one host says something on another. Enter the wall with the destination, measured on that host with fio or diskspd, or let the test `disk-wall` measure a folder when DCST4 runs on the PACS's host. See [The disk wall](#the-disk-wall).
 - **Reports:** every run is also written as one HTML file that is complete in itself, with the summary, the capability matrix, the chain, the integrity findings, the limits, Storage Commitment, charts of the Performance tests and the protocol timeline of each failed test. It loads nothing from the network and holds no script. See [Reports and comparison](#reports-and-comparison).
 - **Comparison of runs:** two or more saved runs against a baseline: what the PACS no longer supports, tests that now fail, and throughput and latency against a threshold, from the program or with `DCST4.Cli.exe compare`, whose exit code says whether anything regressed. A vendor fingerprint of each system, side by side, for comparing versions and vendors.
 - **Protocol timeline:** each test records the steps of the association, from A-ASSOCIATE to A-RELEASE or A-ABORT, with every DIMSE request and response and its raw status.
@@ -330,6 +332,8 @@ The list is grouped: Association, Store, Query, Retrieve & integrity, Storage Co
 
 ![The question before a run with the store, query and duplicate tests ticked](screenshots/confirm.png)
 
+**Tests that need a store test.** The query, retrieve, integrity and Storage Commitment tests work on what a store test stored earlier in the same run. If any of them is ticked and no store test is, a question lists them and says they will end in `INDETERMINATE`, and the run starts only on a yes. Tick a store test, such as `store-ct`, to give them an object. The command line prints the same as a `Warning:` line and runs.
+
 While a run is going, the status bar shows which test is running, what it is doing or waiting for, and for how many seconds, for example `Test 51 of 51: Limit: connection without an association request (ARTIM). Connected without sending an A-ASSOCIATE-RQ. Waiting up to 60 s for the system to close the connection (23 s)`. The command line prints the same as a line of its own.
 
 C-MOVE and Storage Commitment reports go to **Listen AET (SCP)** and **Port** under **Local**, at the top left, beside **Calling AET (SCU)**.
@@ -357,6 +361,8 @@ C-MOVE and Storage Commitment reports go to **Listen AET (SCP)** and **Port** un
 
 For a separate Query/Retrieve server, add `"queryRetrieve": { "host": "qr.example.org", "port": 104, "callingAe": "DCST4", "calledAe": "PACSQR" }`, with the same fields as `endpoint`. Without it, C-FIND, C-MOVE and C-GET go to `endpoint`.
 
+For the disk wall of the destination's host, add `"diskWall": { "megabytesPerSecond": 100, "filesPerSecond": 450, "note": "fio on the PACS host" }`, see [The disk wall](#the-disk-wall).
+
 For TLS, add `"useTls": true` to `endpoint`, and optionally `"tlsIgnoreCertErrors": true`, `"tlsClientCertThumbprint"` and, for one of the TLS tests, `"tlsExpiredClientCertThumbprint"`, see [Limits and faults](#limits-and-faults).
 
 ```powershell
@@ -365,7 +371,7 @@ DCST4.Cli.exe run --profile target.json --tests c-echo --out C:\Temp\results
 
 The same program makes reports and comparisons of saved runs, with `report` and `compare`, see [Reports and comparison](#reports-and-comparison).
 
-`--tests` takes test ids, categories (`Capability`, `Integrity`, `Limits`, `Performance`) or `all`, separated by commas. `all` leaves out the `Performance` tests, see [Performance](#performance). `--log-dir` chooses another folder for the log. Ctrl+C cancels the run and saves what was finished. A second Ctrl+C ends the program at once. Cancelling while a connection is being opened can take as long as the connection timeout.
+`--tests` takes test ids, categories (`Capability`, `Integrity`, `Limits`, `Performance`, `Disk`) or `all`, separated by commas. `all` leaves out the `Performance` and `Disk` tests, see [Performance](#performance) and [The disk wall](#the-disk-wall). A query, retrieve, integrity or Storage Commitment test selected without a store test gets a `Warning:` line, since it needs an object stored earlier in the same run. `--log-dir` chooses another folder for the log. Ctrl+C cancels the run and saves what was finished. A second Ctrl+C ends the program at once. Cancelling while a connection is being opened can take as long as the connection timeout.
 
 **`all` and the `Integrity` category include tests that store objects on the destination**, and those objects may not be possible to delete. Check the profile before running them. `--seed`, `--matrix`, `--transfer-syntax` and `--index-wait` apply to those tests, `--realism` and the lossy settings to every object a test makes, see [Realistic images and lossy compression](#realistic-images-and-lossy-compression), see [Store, query and retrieve](#store-query-and-retrieve), and `--commit-linger`, `--commit-wait` and `--commit-grace` to the Storage Commitment tests, see [Storage Commitment](#storage-commitment).
 
@@ -710,6 +716,81 @@ DCST4.Cli.exe run --profile target.json --tests load-ramp --out C:\Temp\results 
 DCST4.Cli.exe run --profile target.json --tests load-soak --out C:\Temp\results --soak-duration 8h --soak-rate 5 --load-associations 2
 ```
 
+#### The disk wall
+
+Stored/s and MB/s depend as much on the disk of the PACS's host as on the PACS. A PACS that stores one file per image pays for creating the file, flushing it to the disk, an antivirus scan and any virtual disk layer, and the same software can be ten times faster on another host. So an absolute number from one host says little about another. The **disk wall** is how fast that host's storage is on its own, without DICOM:
+
+- **MB/s**: sequential write, flushed to the disk.
+- **files/s**: small files of about one image, each created, written, flushed and closed before the next.
+
+With a wall, every load test also shows its stored/s as a share of the files/s and its MB/s as a share of the MB/s: in the table on the Performance tab (`% files wall` and `% MB wall`), in the plan, in the result's `performance.diskWall`, in the report, in the vendor fingerprint and in a comparison. **How to read it:** a PACS at 4 % of the files/s wall spends its time elsewhere than on the disk, in DICOM parsing, the database or the network, and a faster disk will not help much. One at 80 to 100 % is held back by the disk, and the number will follow the disk to another host. A share above 100 % means the PACS writes fewer or larger files than one per image, or caches, or that the wall was measured on another disk.
+
+**Where it comes from.** The wall belongs to the destination. In the program it is under **Disk wall** in **Performance settings...**, with a note on how it was measured, and **Save** beside the profile keeps it with the destination. In a JSON profile it is `"diskWall": { "megabytesPerSecond": 100, "filesPerSecond": 450, "note": "fio on the PACS host" }`, and on the command line `--disk-wall-mbps` and `--disk-wall-files` replace the profile's values. 0 is not known. If the test `disk-wall` ran earlier in the same run, what it measured is the wall instead, and the result says which it was. The wall is never one of the settings that make two runs not comparable, and the share of it is shown in a comparison but never counted as a regression.
+
+**`disk-wall`**, in the category `Disk`, measures a folder's disk on this computer. It sends nothing to the destination. It writes in a new folder `DCST4-disk-<id>` in the folder you choose and deletes it afterwards, also on a cancel or an error. It checks the free space first and prints its plan, as the load tests do. It is not part of `all`, since it writes over a gigabyte on this computer. On the Performance tab, **Measure disk wall** runs it on the folder set in **Performance settings...**, shows the numbers above the table, writes the result files of the run, and offers the numbers as the destination's wall. That is right only when DCST4 runs on the PACS's host, or the folder is the PACS's storage, for example a share it writes to. 1 MB is 1,000,000 bytes and 1 KB 1,000 bytes. Antivirus and the virtual disk layer are part of what is measured, on purpose.
+
+| What it measures | How |
+| ---------------- | --- |
+| Sequential write | One file of 1024 MB written in 1 MB blocks, then flushed to the disk (`FlushFileBuffers`). MB/s, which is the MB/s of the wall |
+| Small files | 500 files of 128 KB, about one object of the `ct` mix, each created, written, flushed and closed before the next. Files/s, which is the files/s of the wall, MB/s, and the time per file at p50, p95, p99 and the maximum |
+| Flush latency | 500 writes of 4 KB, each flushed. p50, p95, p99 and the maximum |
+| Random 4 KB writes | Write-through 4 KB writes at random places in the sequential file, one at a time, for 10 s. Writes per second and their latency |
+
+`PASS` when it measured, `INDETERMINATE` on a cancel, and `TOOL_ERROR` for a folder that is missing, cannot be written or has too little space, which is a local problem. It never fails, since there is no threshold. The numbers are in the result's `disk` section, in the Disk section of the report, and in a comparison of two `disk-wall` runs, where they are shown and never counted as regressions, since they describe the host and not the PACS.
+
+| In Performance settings, Disk wall | Command line | Default | Meaning |
+| ---------------------------------- | ------------ | ------- | ------- |
+| Destination's disk wall: MB/s      | `--disk-wall-mbps`  | 0 | The MB/s of the wall, measured on the destination's host. 0 is not known |
+| Destination's disk wall: files/s   | `--disk-wall-files` | 0 | The files/s of the wall |
+| Measured with                      | (`note` in the profile) | | How the wall was measured, shown with it |
+| Measure disk wall in               | `--disk-folder`     | none | The folder that `disk-wall` measures. Required |
+| It writes: MB                      | `--disk-size`       | 1024 | The sequential file, which the random writes then land in |
+| files of                           | `--disk-files`      | 500  | The small files |
+| KB                                 | `--disk-file-size`  | 128  | The size of a small file |
+| flushes                            | `--disk-fsyncs`     | 500  | The 4 KB writes of the flush latency |
+| random writes for                  | `--disk-random`     | 10 s | How long the random writes run |
+
+```powershell
+# On the PACS's Windows host, in its storage folder, then a load run from anywhere with the wall it printed
+DCST4.Cli.exe run --profile target.json --tests disk-wall --disk-folder D:\PACS\storage --out C:\Temp\results
+DCST4.Cli.exe run --profile target.json --tests load-throughput --out C:\Temp\results --disk-wall-mbps 180 --disk-wall-files 420
+
+# DCST4 on the PACS's host: both in one run, and the load test uses what disk-wall measured
+DCST4.Cli.exe run --profile target.json --tests disk-wall,load-throughput --disk-folder D:\PACS\storage --out C:\Temp\results
+```
+
+**Measuring the wall on another host.** For a PACS on another computer, measure on that computer, in the folder or file system where it stores, as the user it runs as, and enter the numbers. On Windows, copy `DCST4.Cli.exe` there and run `disk-wall` as above. Without DCST4 there, Microsoft's [diskspd](https://github.com/microsoft/diskspd) measures the sequential and the random writes, but it does not create files, so it gives no files/s:
+
+```powershell
+# Sequential write in 1 MiB blocks, unbuffered and write-through: the MB/s of the wall
+diskspd -c1G -b1M -s -w100 -t1 -o1 -Sh -d10 D:\PACS\storage\diskspd.dat
+# Random 4 KiB writes, one at a time, with latency
+diskspd -c1G -b4K -r -w100 -t1 -o1 -Sh -d10 -L D:\PACS\storage\diskspd.dat
+del D:\PACS\storage\diskspd.dat
+```
+
+diskspd writes in binary units: multiply its MiB/s by 1.049 for MB/s. It warms up for 5 s before the 10 s it measures.
+
+On Linux, [fio](https://fio.readthedocs.io/) measures all four. Run it in the PACS's storage folder, here `/var/lib/pacs/storage`. `--unlink=1` deletes its files afterwards. fio's `k` and `M` are binary, so 128k is 131 KB:
+
+```sh
+# Sequential write in 1 MiB blocks, flushed at the end: the MB/s of the wall is the MB/s in brackets after bw=
+fio --name=seq --directory=/var/lib/pacs/storage --rw=write --bs=1M --size=1G --ioengine=psync --end_fsync=1 --unlink=1
+
+# 500 files of 128 KiB, each created, written and flushed in turn: the files/s of the wall is the IOPS
+fio --name=files --directory=/var/lib/pacs/storage --rw=write --bs=128k --filesize=128k --nrfiles=500 --size=64000k \
+    --openfiles=1 --file_service_type=sequential --create_on_open=1 --fsync=1 --ioengine=psync --unlink=1
+
+# 500 writes of 4 KiB, each flushed: the flush latency
+fio --name=fsync --directory=/var/lib/pacs/storage --rw=write --bs=4k --size=2000k --fsync=1 --ioengine=psync --unlink=1
+
+# Random 4 KiB writes with O_SYNC, one at a time, for 10 s
+fio --name=random --directory=/var/lib/pacs/storage --rw=randwrite --bs=4k --size=1G --sync=1 --ioengine=psync \
+    --iodepth=1 --runtime=10 --time_based --unlink=1
+```
+
+Enter the MB/s of `seq` and the IOPS of `files` as the wall, and say in the note what you ran, for example `fio 3.36, ext4 on the PACS VM`.
+
 ### Reports and comparison
 
 **The report.** Every run writes `DCST4-run-<UTC time>.html` beside its JSON file, from the program and from the command line alike. **Open report** on the Tests tab and on the Performance tab opens the report of the last run in the browser. `DCST4.Cli.exe report` makes it again from a saved JSON file, also one from an earlier version of DCST4:
@@ -734,7 +815,8 @@ The report is one file that is complete in itself, so it can be mailed, archived
 | Integrity | Each level per object type and retrieve, the pixel verdict with the largest and mean difference, what was transcoded, and the attribute differences, at most 200 per set. Attributes that the PACS only added are counted |
 | Limits, faults and TLS | The association limit and how the next one was refused, how idle associations and connections were ended, the PDU attempts, each fault with the state after it and the retry, and the TLS session |
 | Storage Commitment | The N-ACTION status, where the report came and after how long, the Event Type, each instance that was not committed with its Failure Reason, and the reports that DCST4 refused |
-| Performance | The settings, the plan, the tables, and charts as inline SVG: stored and failed per second and latency p50 and p95 for a load run, throughput and p95 latency per step for a ramp, and per window for a soak |
+| Disk | What `disk-wall` measured: the folder's drive and file system, sequential write, small files per second with their latency, the flush latency and random 4 KB writes |
+| Performance | The settings, the plan, the disk wall and the share of it, the tables, and charts as inline SVG: stored and failed per second and latency p50 and p95 for a load run, throughput and p95 latency per step for a ramp, and per window for a soak |
 | Timelines | Every protocol step of each test that ended in `FAIL`, `TIMEOUT` or `TOOL_ERROR`, at most 300 steps per test |
 
 The chart of a `load-throughput` run is drawn from its series file, `DCST4-run-<start>-load-throughput.csv`, so keep that file beside the JSON file. Without it the report says so and has the tables only. The charts of a ramp and a soak come from the JSON file itself.
@@ -891,6 +973,7 @@ src\DCST4.Core\     No WPF reference
     JpegXl\         JpegXlEncoder (lossless JPEG XL codestream), JxlPrefixCode, JxlBitWriter, JpegXlFrameCodec (one DICOM frame to one codestream)
     Video\          H264Encoder (H.264 in MP4 with the encoder of Windows, and a decoder for checks), MediaFoundation.cs (the COM interop)
   Network\          Ping, C-ECHO, C-STORE, C-FIND (QueryService), C-GET and C-MOVE (RetrieveService), Storage Commitment (StorageCommitment.cs), RawAssociation (limit, fault and load tests), LocalStorageServer, MoveDiagnosis, DimseRunner, AssociationTimeline, AssociationNegotiation
+  Disk\             DiskProbe (the four measures of disk-wall, in a folder of its own that is always deleted), DiskProbeSettings, DiskWall (the wall and the share of it)
   Performance\      Load engine and its workers (LoadEngine.cs), InstancePool and UidStamper, DataMixCatalog, LoadSettings, MetricsCollector and LatencyHistogram, SaturationDetector, DegradationDetector, RateGate, AvailabilityPoller, MetricsFileWriter
   Capability\       CapabilityCatalog, ProbePlan, NegotiationProbe, CapabilityMatrix (also the shape of the retrieve matrix), CapabilityComparison (claimed against actual, and StoreRetrieveComparison: store against retrieve)
   Verification\     IntegrityOracle and IntegrityReport: what came back against what was sent
@@ -925,6 +1008,10 @@ Storage Commitment is in `Network\StorageCommitment.cs`. `StorageCommitmentServi
 The Limits tests are built on `Network\RawAssociation.cs`, which opens a socket, writes the A-ASSOCIATE-RQ, P-DATA-TF, A-RELEASE-RQ and A-ABORT PDUs by hand and reads what comes back on a task of its own, so that an abort or a closed connection is seen with its time even while nothing is being awaited. It knows C-ECHO and C-STORE and nothing else. `RawSupport` in `LimitTests.cs` opens one with the profile's TLS settings and holds what the three case files share, and `CloseOn` makes a cancel send an A-ABORT and close the socket. TLS goes through an `ITlsInitiator` in both worlds: `RecordingTlsInitiator` wraps the one an ordinary send uses and reads the version from the `SslStream`, and `TestTlsInitiator` presents a chosen client certificate through a selection callback, because .NET otherwise leaves out a certificate whose issuer the server did not list. What these tests find goes in `TestResult.Limits` (`Testing\LimitsResult.cs`). In the test harness, `ObservingAcceptor` puts a stream between the socket and the mock SCP through fo-dicom's TLS acceptor hook, without TLS, and that stream is where the mock's ARTIM and idle timers, its enforced maximum PDU length and its record of partial stores live, since fo-dicom's server has no hook for them. The association ceiling is in `MockStorageScp` itself.
 
 The Performance tests are in `Testing\Cases\PerformanceTests.cs`, on an engine in `Performance\`. `LoadTestBase` builds an `InstancePool` from a `DataMix` with `TestDatasetGenerator`, splitting each object at Pixel Data: the attributes before it are a template, and Pixel Data with what follows is encoded once into bytes that every send shares. `LoadEngine` starts one worker per association on `RawAssociation`, which got `SendDatasetAsync` with a list of segments, copying each PDU into one buffer the association keeps, and a timestamp (`RawEvent.AtTicks`, `RawDimseReply.ArrivedTicks`) taken in the read loop when a PDU is complete. Each worker has a `UidStamper` that puts new UIDs in its own copy of the template and encodes that before the clock starts. With `LoadSettings.Outstanding` above 1, `RawAssociation.AssociateAsync` writes the user information item 0x53 and reads the answer into `PeerAsyncInvoked` and `PeerAsyncPerformed` (null when the item was left out), and `AgreedOutstanding` turns that into the window. The worker is one task per association that keeps a dictionary of pending requests by Message ID (`RawAssociation.NextMessageId`, `RawDimseReply.MessageIdBeingRespondedTo`): before each send it takes the responses that have already arrived, sends while fewer than the window are pending, and otherwise waits for the next response, with the deadline of the oldest pending request. Latency is computed from each request's own first byte and the response's `ArrivedTicks`, so reading a response late does not change it. With a window of 1 it behaves as before. fo-dicom's server, and so the mock SCP, handles one request at a time per association whatever it answered (`ProcessPDataTFAsync` awaits the provider), so the harness checks pipelining on the client, by `outstandingReached` and the latency, and `Scp.AsyncOpsReply` scripts the mock's answer. A worker claims an instance from the run's budget before it opens an association, so it never opens one it has nothing to send on. `RateGate` hands out send times shared by all workers. Everything is recorded in a `MetricsCollector`, by the second in which the response arrived, and a ticker in the engine closes each second, passes it to the test through `TestContext.ReportMetrics`, which `TestRunner` raises as a `TestProgress` with the stage `Metrics`, and closes the soak windows. `SaturationDetector` and `DegradationDetector` are pure functions on the steps and windows, and the harness checks them on fixed input. `AvailabilityPoller` uses `QueryService.FindManyAsync`, several C-FINDs on one fo-dicom association, which `DimseRunner` now takes as a list. What the tests measure goes in `TestResult.Performance` (`Testing\PerformanceResult.cs`), and `TestRunOptions.Load` and `MetricsFolder` carry the settings and where the series files go. Result files have schema version 7, which added the realism level and lossy settings of a run, and their doubles are written with at most 15 significant digits (`ShortDoubleConverter`). In the test harness, the mock SCP receives C-STOREs into memory for these tests (`Scp.ReceiveInMemory`), since fo-dicom's temporary file per C-STORE, with a virus scanner, added about 40 ms to each one and hid the scripted delay. It can also limit how many stores it processes at once (`Scp.StoreConcurrency`), which is how the ramp test sees a PACS saturate.
+
+The disk wall is `Disk\DiskWall`. It comes from `TargetProfile.DiskWall`, which the App fills from `MainViewModel.DiskWallMegabytesPerSecond`, `DiskWallFilesPerSecond` and `DiskWallNote`, saved in `ConnectionProfile` with the destination, and the command line from the profile with `--disk-wall-mbps` and `--disk-wall-files` on top (`CliArguments.DiskWallOver`). `ResultProfile` records it (schema version 10). `disk-wall` is `Testing\Cases\DiskWallTest.cs`, on `Disk\DiskProbe`, which needs nothing from `Network\`. It puts its numbers in `TestResult.Disk` and its wall in `TestRunSession.MeasuredDiskWall`, and `TestRunSession.DiskWallFor` gives a load test that wall, or else the profile's, with `Source` saying which. `LoadTestBase` stores it in `PerformanceResult.DiskWall`. The share is never stored: `DiskWall.Percent`, `PercentOfFiles`, `PercentOfMegabytes` and `DescribeShare` compute it for the report (`RunReportWriter.WritePerformance`, `WriteSummaryTable` and `WriteDisk`), the comparer (`RunComparer`, shown and never decisive, and the wall is not in `SettingsThatDiffer`), the fingerprint and `PerformanceViewModel`. In the App, `MainViewModel.MeasureDiskCommand` runs `DiskWallTest` alone through `RunBusyAsync` with `PerformanceViewModel.DiskSettings`, saved as `Settings.DiskProbeSettings`.
+
+The tests that need an object stored earlier in the same run carry the empty marker interface `INeedsStoredObjects`. `TestCatalog.MissingStoreTest` returns those that are selected when no store test is, and `DescribeMissingStoreTest` the text that `MainViewModel.DoRunTestsAsync` asks with and the command line prints. A new test that reads `TestRunSession.StoredObjects` should carry it. `TestCatalog.IsOptIn` is true for the `Performance` and `Disk` categories, which `all` and the Tests tab leave out.
 
 Reports and comparisons are in `Reporting\`, which reads only what a result file holds, so a saved run gives the same report as a new one and nothing in it needs the network. `RunFile.Load` reads the JSON back into the `TestRunReport` that `ResultFileWriter` wrote, for any schema version up to the current one, and refuses a newer one. `Testing\` knows nothing of `Reporting\`: the front-ends call `ReportFiles.WriteRun`, which writes the result files and then the report, so a report that cannot be written loses no results. Every character of a page goes through `HtmlWriter`: element and attribute names must be plain names and come from the code, and every value, also our own, is encoded by `HtmlWriter.Encode`, which also replaces control characters and lone surrogates. There is no method that writes a value unencoded, and the only raw text is the style sheet, a constant in `HtmlPage`. The pages have no script, so folding is `<details>` and the hover text of a chart is an SVG `<title>`. The harness reads each page with a small scanner that accepts only the tags and attributes the writers use, which is how a new element that could fetch or run something would be noticed. `SvgChart` draws line and column charts with one y axis each, in colours that the style sheet defines for light and dark. `VendorFingerprint.From` turns a run into rows with a stable `Key`, which `RunComparer` matches runs by, and a `Measured` flag for times, which are shown and never compared. Without a capability matrix it reads the implementation from the detail of the first received A-ASSOCIATE-AC in a timeline, `Max PDU n, implementation <uid> <version>`, which `AssociationTimeline` and `RawAssociation` both write, so that text is now something a result depends on. `RunComparer` compares only what it names, field by field, and never the whole JSON, which is why times and UIDs cannot become differences. A new field that should count must be added there. In the app, the Compare runs dialog only collects the choices, and `MainViewModel.CompareRunsAsync` and `OpenSavedReportAsync` do the work through `RunBusyAsync`. `MainViewModel.OpenDocument` is what starts the browser, and the harness replaces it, as it does `Confirm`. The full name and the project link of a page come from `ProductInfo.FullName` and `ProductInfo.ProjectUrl`, and the harness's scanner accepts that one address and no other. Which files a run writes is a `ResultFileOptions` that the app fills from its settings and passes to `ReportFiles.WriteRun`, and the command line leaves at its default of all three. `ResultFilePaths.Json`, `Csv` and `Html` are null for a file that was not written, and `Stem` is the name they share. `ResultCleaner.Clean` goes by file name only, in the top folder only, and `MainViewModel.WriteRunFiles` is the one place that calls it, after the files of a run are on disk and with those files as the ones to keep.
 
@@ -997,6 +1084,9 @@ tests\DCST4.Tests\bin\Release\net48\DCST4.Tests.exe perf
 
 # Only the Storage Commitment tests
 tests\DCST4.Tests\bin\Release\net48\DCST4.Tests.exe commit
+
+# Only the disk wall tests: the probe on a temp folder with tiny sizes, the share of the wall, the warning and the CLI options
+tests\DCST4.Tests\bin\Release\net48\DCST4.Tests.exe disk
 
 # Only the report and comparison tests
 tests\DCST4.Tests\bin\Release\net48\DCST4.Tests.exe report
@@ -1147,6 +1237,20 @@ What this means for a reader: compare a system with itself only over several run
 | Series of a Performance test, written as it runs | Next to the result files, as `DCST4-run-<start>-<test id>.csv`, and for the soak also `-windows.csv` |
 
 ## Changelog
+
+### 1.14.0
+
+New:
+
+- **Disk wall**, from issue #22: how fast the storage of the PACS's host is without DICOM, as sequential MB/s and small files per second. With a wall, the load tests show their stored/s and MB/s as a share of it, on the Performance tab (`% files wall`, `% MB wall`), in the plan, the result file, the report, the vendor fingerprint and a comparison, so a number from one host says something on another. Enter it under **Disk wall** in **Performance settings...**, where it is saved with the destination profile, as `diskWall` in a JSON profile, or with `--disk-wall-mbps` and `--disk-wall-files`. It never makes two runs not comparable, and its share is never counted as a regression
+- **New test `disk-wall`**, in the new category `Disk`, and **Measure disk wall** on the Performance tab: measures a folder's disk on this computer, with sequential write, small files each flushed and closed, flush latency and random 4 KB writes, in a folder of its own that is deleted afterwards. It sends nothing to the destination. Load tests later in the same run use what it measured as the wall, and the program offers it as the destination's wall. Options `--disk-folder`, `--disk-size`, `--disk-files`, `--disk-file-size`, `--disk-fsyncs` and `--disk-random`. It is not part of `all`
+- The README has the commands for measuring the wall on another host, with fio on Linux and diskspd or `disk-wall` on Windows
+- **A warning when a test needs a store test.** The query, retrieve, integrity and Storage Commitment tests need an object stored earlier in the same run. Ticked without a store test, the program asks before the run and names them, and the command line prints a `Warning:` line
+
+Changed:
+
+- Result files have schema version 10, with the disk wall in the profile and the load results and a `disk` section in the result of `disk-wall`. Earlier versions of DCST4 refuse to read a version 10 file
+- `all` and the Tests tab leave out the `Disk` category, as they do `Performance`
 
 ### 1.13.0
 

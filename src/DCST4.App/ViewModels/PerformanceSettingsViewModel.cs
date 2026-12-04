@@ -1,4 +1,6 @@
+using DCST4.Core.Disk;
 using DCST4.Core.Performance;
+using System;
 using System.Globalization;
 
 namespace DCST4.ViewModels
@@ -12,11 +14,26 @@ namespace DCST4.ViewModels
     {
         private readonly PerformanceViewModel _performance;
         private readonly LoadSettings _copy;
+        private readonly DiskProbeSettings _disk;
+        private readonly Action<DiskWall> _setWall;
 
-        public PerformanceSettingsViewModel(PerformanceViewModel performance)
+        /// <param name="wall">The destination's disk wall, or null when none is set.</param>
+        /// <param name="setWall">Takes the disk wall at OK, null clearing it. Without it the wall fields are not applied.</param>
+        public PerformanceSettingsViewModel(PerformanceViewModel performance, DiskWall wall = null, Action<DiskWall> setWall = null)
         {
             _performance = performance;
             _copy = performance.Settings;
+            _disk = performance.DiskSettings;
+            _setWall = setWall;
+            WallMegabytesPerSecond = Number(wall?.MegabytesPerSecond ?? 0);
+            WallFilesPerSecond = Number(wall?.FilesPerSecond ?? 0);
+            WallNote = wall?.Note ?? string.Empty;
+            DiskFolder = _disk.Folder ?? string.Empty;
+            DiskMegabytes = Int(_disk.SequentialMegabytes);
+            DiskFiles = Int(_disk.SmallFiles);
+            DiskFileKilobytes = Int(_disk.SmallFileKilobytes);
+            DiskFsyncs = Int(_disk.FsyncCount);
+            DiskRandomSeconds = Number(_disk.RandomSeconds);
             Associations = Int(_copy.Associations);
             InstancesPerAssociation = Int(_copy.InstancesPerAssociation);
             Outstanding = Int(_copy.Outstanding);
@@ -55,6 +72,19 @@ namespace DCST4.ViewModels
         public string PollIntervalSeconds { get; set; }
         public string PollTimeoutSeconds { get; set; }
 
+        /// <summary>The destination's disk wall. 0 is not known.</summary>
+        public string WallMegabytesPerSecond { get; set; }
+        public string WallFilesPerSecond { get; set; }
+        public string WallNote { get; set; }
+
+        /// <summary>What Measure disk wall writes, and where.</summary>
+        public string DiskFolder { get; set; }
+        public string DiskMegabytes { get; set; }
+        public string DiskFiles { get; set; }
+        public string DiskFileKilobytes { get; set; }
+        public string DiskFsyncs { get; set; }
+        public string DiskRandomSeconds { get; set; }
+
         /// <summary>The defaults of Max instances, for the text beside the box.</summary>
         public string MaxInstancesDefaults =>
             $"0 is each test's default: {Int(LoadSettings.DefaultLoadMaxInstances)} for Load, {Int(LoadSettings.DefaultRampMaxInstances)} for Ramp, rate x duration for Soak";
@@ -77,7 +107,14 @@ namespace DCST4.ViewModels
                 || !ReadNumber(WarmUpSeconds, "Warm-up", out var warmUp, ref problem)
                 || !ReadInt(SampleEvery, "Time-to-available 1 in", out var sampleEvery, ref problem)
                 || !ReadNumber(PollIntervalSeconds, "Time-to-available every", out var pollInterval, ref problem)
-                || !ReadNumber(PollTimeoutSeconds, "Time-to-available for up to", out var pollTimeout, ref problem))
+                || !ReadNumber(PollTimeoutSeconds, "Time-to-available for up to", out var pollTimeout, ref problem)
+                || !ReadNumber(WallMegabytesPerSecond, "Disk wall MB/s", out var wallMegabytes, ref problem)
+                || !ReadNumber(WallFilesPerSecond, "Disk wall files/s", out var wallFiles, ref problem)
+                || !ReadInt(DiskMegabytes, "Disk test file", out var diskMegabytes, ref problem)
+                || !ReadInt(DiskFiles, "Disk test small files", out var diskFiles, ref problem)
+                || !ReadInt(DiskFileKilobytes, "Disk test file size", out var diskKilobytes, ref problem)
+                || !ReadInt(DiskFsyncs, "Disk test flushes", out var diskFsyncs, ref problem)
+                || !ReadNumber(DiskRandomSeconds, "Disk test random writes", out var diskRandom, ref problem))
             {
                 return problem;
             }
@@ -111,7 +148,24 @@ namespace DCST4.ViewModels
                 if (problem != null) return mode + ": " + problem;
             }
 
+            var disk = _disk.Clone();
+            disk.Folder = string.IsNullOrWhiteSpace(DiskFolder) ? null : DiskFolder.Trim();
+            disk.SequentialMegabytes = diskMegabytes;
+            disk.SmallFiles = diskFiles;
+            disk.SmallFileKilobytes = diskKilobytes;
+            disk.FsyncCount = diskFsyncs;
+            disk.RandomSeconds = diskRandom;
+            // An empty folder is allowed here, so that the other settings can be saved. Measure disk wall asks for one.
+            var probe = disk.Clone();
+            if (probe.Folder == null) probe.Folder = @"C:\";
+            problem = probe.Validate();
+            if (problem != null) return "Disk test: " + problem;
+
+            var wall = new DiskWall { MegabytesPerSecond = wallMegabytes, FilesPerSecond = wallFiles, Note = string.IsNullOrWhiteSpace(WallNote) ? null : WallNote.Trim() };
+
             _performance.ApplySettings(settings);
+            _performance.ApplyDiskSettings(disk);
+            _setWall?.Invoke(wall.IsEmpty ? null : wall);
             return null;
         }
 

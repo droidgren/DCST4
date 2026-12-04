@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace DCST4.Core.Testing.Cases
 {
     /// <summary>Compares everything the retrieve tests brought back with what was sent: the "intact" step of the chain.</summary>
-    public sealed class VerifyIntegrityTest : ITestCase
+    public sealed class VerifyIntegrityTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "verify-integrity";
         public string Name => "Integrity: retrieved objects against what was sent";

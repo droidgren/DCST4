@@ -20,6 +20,10 @@ namespace DCST4.Models
         public string QrServerAET { get; set; }
         public string QrServerHost { get; set; }
         public int QrServerPort { get; set; } = 104;
+        /// <summary>The disk wall of the destination's host. 0 when not known, as in profiles from before 1.14.0.</summary>
+        public double DiskWallMegabytesPerSecond { get; set; }
+        public double DiskWallFilesPerSecond { get; set; }
+        public string DiskWallNote { get; set; }
 
         public override string ToString() => Name;
 

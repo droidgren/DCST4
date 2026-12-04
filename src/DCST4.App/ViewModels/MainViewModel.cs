@@ -78,6 +78,38 @@ namespace DCST4.ViewModels
         private int _qrServerPort;
         public int QrServerPort { get => _qrServerPort; set { _qrServerPort = value; OnPropertyChanged(); OnPropertyChanged(nameof(QrServerText)); Settings.Default.QrServerPort = value; } }
 
+        private double _diskWallMegabytesPerSecond;
+        /// <summary>The disk wall of the destination's host in MB/s, 0 when not known. Saved with the profile.</summary>
+        public double DiskWallMegabytesPerSecond { get => _diskWallMegabytesPerSecond; set { _diskWallMegabytesPerSecond = value; OnPropertyChanged(); Settings.Default.DiskWallMegabytesPerSecond = value; Performance?.RefreshPlan(); } }
+
+        private double _diskWallFilesPerSecond;
+        /// <summary>The disk wall of the destination's host in small files per second, 0 when not known. Saved with the profile.</summary>
+        public double DiskWallFilesPerSecond { get => _diskWallFilesPerSecond; set { _diskWallFilesPerSecond = value; OnPropertyChanged(); Settings.Default.DiskWallFilesPerSecond = value; Performance?.RefreshPlan(); } }
+
+        private string _diskWallNote;
+        /// <summary>How the disk wall was measured. Saved with the profile.</summary>
+        public string DiskWallNote { get => _diskWallNote; set { _diskWallNote = value ?? string.Empty; OnPropertyChanged(); Settings.Default.DiskWallNote = _diskWallNote; Performance?.RefreshPlan(); } }
+
+        /// <summary>The disk wall of the destination as the engine takes it, or null when none is set.</summary>
+        public DCST4.Core.Disk.DiskWall BuildDiskWall()
+        {
+            var wall = new DCST4.Core.Disk.DiskWall
+            {
+                MegabytesPerSecond = _diskWallMegabytesPerSecond,
+                FilesPerSecond = _diskWallFilesPerSecond,
+                Note = string.IsNullOrWhiteSpace(_diskWallNote) ? null : _diskWallNote.Trim(),
+            };
+            return wall.IsEmpty ? null : wall;
+        }
+
+        /// <summary>Sets the disk wall of the destination, null clearing it. Kept with the profile when it is saved.</summary>
+        public void SetDiskWall(DCST4.Core.Disk.DiskWall wall)
+        {
+            DiskWallMegabytesPerSecond = wall?.MegabytesPerSecond ?? 0;
+            DiskWallFilesPerSecond = wall?.FilesPerSecond ?? 0;
+            DiskWallNote = wall?.Note ?? string.Empty;
+        }
+
         /// <summary>The line under the Server fields that says where Query/Retrieve goes. Empty when it goes to the destination.</summary>
         public string QrServerText => _qrUseSeparateServer
             ? $"Q/R: {_qrServerAET?.Trim()}@{_qrServerHost?.Trim()}:{_qrServerPort.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
@@ -675,6 +707,8 @@ namespace DCST4.ViewModels
         public ICommand RunCommand { get; }
         public ICommand RunTestsCommand { get; }
         public ICommand RunPerformanceCommand { get; }
+        /// <summary>Runs disk-wall on the folder set in Performance settings, and offers its result as the destination's disk wall.</summary>
+        public ICommand MeasureDiskCommand { get; }
         public ICommand OpenReportCommand { get; }
         public ICommand OpenPerformanceReportCommand { get; }
         public ICommand CancelCommand { get; }
@@ -725,6 +759,7 @@ namespace DCST4.ViewModels
             RunCommand = new RelayCommand(async _ => await RunBusyAsync(DoRunAsync), _ => !IsBusy);
             RunTestsCommand = new RelayCommand(async _ => await RunBusyAsync(DoRunTestsAsync), _ => !IsBusy);
             RunPerformanceCommand = new RelayCommand(async _ => await RunBusyAsync(DoRunPerformanceAsync), _ => !IsBusy);
+            MeasureDiskCommand = new RelayCommand(async _ => await RunBusyAsync(DoMeasureDiskAsync), _ => !IsBusy);
             OpenReportCommand = new RelayCommand(async _ => await OpenReportAsync(TestSuite.LastResultFiles), _ => !IsBusy && HasReport(TestSuite.LastResultFiles));
             OpenPerformanceReportCommand = new RelayCommand(async _ => await OpenReportAsync(Performance.LastResultFiles), _ => !IsBusy && HasReport(Performance.LastResultFiles));
             CancelCommand = new RelayCommand(_ => CancelOperation(), _ => _cts != null && !_cts.IsCancellationRequested);
@@ -736,13 +771,15 @@ namespace DCST4.ViewModels
             ClearLogCommand = new RelayCommand(_ => LogLines.Clear());
 
             LoadSettings();
-            Performance = new PerformanceViewModel(Settings.Default.PerformanceSettings, Settings.Default.PerformanceMode);
+            Performance = new PerformanceViewModel(Settings.Default.PerformanceSettings, Settings.Default.PerformanceMode, Settings.Default.DiskProbeSettings);
             Performance.SetTarget(() => "the destination above");
             Performance.SetCustomMix(BuildCustomMix);
+            Performance.SetDiskWall(BuildDiskWall);
             Performance.SettingsChanged += () =>
             {
                 Settings.Default.PerformanceSettings = Performance.SaveSettings();
                 Settings.Default.PerformanceMode = Performance.SelectedMode.Mode.ToString();
+                Settings.Default.DiskProbeSettings = Performance.SaveDiskSettings();
             };
             LoadProfiles();
             ReloadAdditionalTags();
@@ -810,6 +847,9 @@ namespace DCST4.ViewModels
             _qrServerAET = s.QrServerAET ?? string.Empty;
             _qrServerHost = s.QrServerHost ?? string.Empty;
             _qrServerPort = s.QrServerPort;
+            _diskWallMegabytesPerSecond = s.DiskWallMegabytesPerSecond;
+            _diskWallFilesPerSecond = s.DiskWallFilesPerSecond;
+            _diskWallNote = s.DiskWallNote ?? string.Empty;
             _localScpAe = s.LocalScpAe;
             _localScpPort = s.LocalScpPort;
             _testUidRoot = s.TestUidRoot;
@@ -1497,6 +1537,7 @@ namespace DCST4.ViewModels
             LocalScpAe = _localScpAe,
             LocalScpPort = _localScpPort,
             UidRoot = _testUidRoot,
+            DiskWall = BuildDiskWall(),
         };
 
         /// <summary>What the Tests tab decides about a run, beyond which tests are in it.</summary>
@@ -1555,6 +1596,14 @@ namespace DCST4.ViewModels
 
             var tests = TestSuite.SelectedTests;
             var folder = TestSuite.ResultsFolder.Trim();
+
+            // A query, retrieve or commitment test without a store test before it can only end in INDETERMINATE.
+            var missingStore = TestCatalog.DescribeMissingStoreTest(TestCatalog.MissingStoreTest(tests));
+            if (missingStore != null && !Confirm(missingStore + "\n\nTick a store test, such as store-ct, to give them an object.\n\nStart anyway?"))
+            {
+                StatusText = "Tests not started.";
+                return;
+            }
 
             // What a PACS has stored may not be possible to delete, so a run that stores anything is confirmed with the destination named.
             var storing = tests.Where(t => t.StoresObjects).ToList();
@@ -1717,6 +1766,84 @@ namespace DCST4.ViewModels
             {
                 _logger.Error(ex, "Could not write the test results to {folder}", folder);
                 StatusText = $"{ending} The results could not be saved: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// Runs disk-wall on the folder set in Performance settings: the disk of this computer, without DICOM. Nothing is sent.
+        /// Afterwards it offers the result as the disk wall of the destination, which is right only when DCST4 runs on the
+        /// destination's host or the folder is its storage, so the question says that.
+        /// </summary>
+        private async Task DoMeasureDiskAsync(CancellationToken token)
+        {
+            var disk = Performance.DiskSettings;
+            var problem = disk.Validate();
+            if (problem == null && string.IsNullOrWhiteSpace(TestSuite.ResultsFolder)) problem = "Enter a folder for the results on the Tests tab.";
+            if (problem != null)
+            {
+                ShowMessage(problem + " The folder of the disk test is set in Performance settings.", MessageBoxImage.Warning, null);
+                return;
+            }
+            if (!Confirm("Measure the disk of this computer?\n\n" + disk.DescribePlan() + "\n\nNothing is sent to the destination. Start the disk test?"))
+            {
+                StatusText = "Disk test not started.";
+                return;
+            }
+
+            var profile = BuildTargetProfile();
+            var options = BuildTestRunOptions();
+            options.Disk = disk;
+            var folder = TestSuite.ResultsFolder.Trim();
+            Performance.Clear();
+            ProgressValue = 0;
+            ProgressMaximum = 1;
+            LastRunText = string.Empty;
+            var test = TestCatalog.All.OfType<DCST4.Core.Testing.Cases.DiskWallTest>().Single();
+            StatusText = $"Running {test.Name} in {disk.Folder}...";
+
+            var runner = new TestRunner();
+            runner.Progress += progress => _dispatcher.BeginInvoke(new Action(() => ShowPerformanceProgress(progress)), DispatcherPriority.Background);
+            DCST4.Core.TestData.TestPatientNames.TryParse(Settings.Default.TestPatientNaming, out var patientNaming);
+            var ticker = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (s, e) => { if (!token.IsCancellationRequested) ShowTestStatus(); }, _dispatcher);
+            TestRunReport report;
+            try
+            {
+                report = await runner.RunAsync(profile, new ITestCase[] { test }, token, patientNaming, options);
+                await _dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+            finally
+            {
+                ticker.Stop();
+                _testHeading = null;
+                _testActivity = null;
+            }
+
+            var result = report.Results.Single();
+            Performance.Show(result);
+            LastRunText = result.Result.ToString();
+            var ending = report.Cancelled ? "Disk test cancelled." : "Disk test finished.";
+            try
+            {
+                string saved = null;
+                var files = await Task.Run(() => WriteRunFiles(report, folder, null, out saved));
+                Performance.LastResultFiles = files;
+                Performance.Files = files.Json ?? files.Html ?? files.Csv;
+                StatusText = $"{ending} {saved}";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+            {
+                _logger.Error(ex, "Could not write the test results to {folder}", folder);
+                StatusText = $"{ending} The results could not be saved: {ex.Message}";
+            }
+
+            if (result.Result != TestResultClass.PASS || result.Disk == null) return;
+            var wall = result.Disk.Wall();
+            var target = $"{profile.Endpoint?.CalledAe} at {profile.Endpoint?.Host}:{profile.Endpoint?.Port}";
+            if (Confirm($"Use {wall.DescribeValues()} as the disk wall of {target}?\n\nThis is right when DCST4 runs on that system's host, or the folder is where it stores. The load tests then show their throughput as a share of it. Click Save beside the profile to keep it with the destination."))
+            {
+                wall.Note = "disk-wall, " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                SetDiskWall(wall);
+                StatusText = $"{ending} The disk wall of the destination is now {wall.DescribeValues()}.";
             }
         }
 
@@ -1985,6 +2112,10 @@ namespace DCST4.ViewModels
             QrServerAET = p.QrServerAET ?? string.Empty;
             QrServerHost = p.QrServerHost ?? string.Empty;
             QrServerPort = p.QrServerPort;
+            // A profile from before 1.14.0, or saved without a wall, clears it: the wall belongs to the destination's host.
+            DiskWallMegabytesPerSecond = p.DiskWallMegabytesPerSecond;
+            DiskWallFilesPerSecond = p.DiskWallFilesPerSecond;
+            DiskWallNote = p.DiskWallNote ?? string.Empty;
             _logger.Information("Loaded destination profile {name}", p.Name);
             StatusText = $"Profile '{p.Name}' loaded.";
         }
@@ -2019,6 +2150,9 @@ namespace DCST4.ViewModels
             profile.QrServerAET = QrServerAET;
             profile.QrServerHost = QrServerHost;
             profile.QrServerPort = QrServerPort;
+            profile.DiskWallMegabytesPerSecond = DiskWallMegabytesPerSecond;
+            profile.DiskWallFilesPerSecond = DiskWallFilesPerSecond;
+            profile.DiskWallNote = string.IsNullOrWhiteSpace(DiskWallNote) ? null : DiskWallNote;
             StoreProfiles();
 
             _selectedProfile = profile; // values are already current, so do not re-apply

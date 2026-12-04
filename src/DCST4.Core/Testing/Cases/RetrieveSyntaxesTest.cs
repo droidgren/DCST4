@@ -16,7 +16,7 @@ namespace DCST4.Core.Testing.Cases
     /// The retrieve matrix: which transfer syntaxes the system under test can deliver on C-GET, per SOP class. One stored
     /// object per SOP class is retrieved once per syntax, each time with exactly that one syntax proposed for it.
     /// </summary>
-    public sealed class RetrieveSyntaxesTest : ITestCase
+    public sealed class RetrieveSyntaxesTest : ITestCase, INeedsStoredObjects
     {
         /// <summary>A system that does not answer is not asked again and again, each time for its whole response timeout.</summary>
         internal const int TimeoutsBeforeStopping = 2;
