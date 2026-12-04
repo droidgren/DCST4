@@ -60,6 +60,9 @@ namespace DCST4.Core.Testing
             tests.Add(new IdleTimeoutTest());
             tests.Add(new ArtimTest());
 
+            // The disk of this computer, without DICOM. Before the load tests, which read their throughput against it.
+            tests.Add(new DiskWallTest());
+
             // Performance. Each stores hundreds or thousands of new objects, so "all" leaves them out.
             tests.Add(new LoadThroughputTest());
             tests.Add(new LoadRampTest());
@@ -99,14 +102,40 @@ namespace DCST4.Core.Testing
 
         private static List<ITestCase> Matching(string item, IReadOnlyList<ITestCase> catalog)
         {
-            // The performance tests store many new objects that may not be possible to delete, so they are asked for by name or category.
-            if (string.Equals(item, SelectAll, StringComparison.OrdinalIgnoreCase)) return catalog.Where(t => t.Category != TestCategory.Performance).ToList();
+            if (string.Equals(item, SelectAll, StringComparison.OrdinalIgnoreCase)) return catalog.Where(t => !IsOptIn(t)).ToList();
             return catalog.Where(t =>
                 string.Equals(t.Id, item, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(t.Category.ToString(), item, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         private static string Available(IReadOnlyList<ITestCase> catalog) =>
-            $"Tests: {string.Join(", ", catalog.Select(t => t.Id))}. Categories: {string.Join(", ", Enum.GetNames(typeof(TestCategory)))}. Or: {SelectAll}, which leaves out the Performance tests.";
+            $"Tests: {string.Join(", ", catalog.Select(t => t.Id))}. Categories: {string.Join(", ", Enum.GetNames(typeof(TestCategory)))}. Or: {SelectAll}, which leaves out the Disk and Performance tests.";
+
+        /// <summary>
+        /// The tests that "all" leaves out and the Tests tab does not list: the performance tests store many new objects that
+        /// may not be possible to delete, and the disk test writes gigabytes on this computer and measures it, not the
+        /// destination. They are asked for by name or category, and the program has them on the Performance tab.
+        /// </summary>
+        public static bool IsOptIn(ITestCase test) => test.Category == TestCategory.Performance || test.Category == TestCategory.Disk;
+
+        /// <summary>
+        /// The selected tests that need an object stored earlier in the same run, when no store test is selected: they would
+        /// end in INDETERMINATE. Empty when there is a store test or no such test.
+        /// </summary>
+        public static IReadOnlyList<ITestCase> MissingStoreTest(IEnumerable<ITestCase> selected)
+        {
+            var list = selected.ToList();
+            if (list.Any(t => t is StoreObjectTest)) return new ITestCase[0];
+            return list.Where(t => t is INeedsStoredObjects).ToList();
+        }
+
+        /// <summary>The warning for <see cref="MissingStoreTest"/>, without a question. Null when there is nothing to warn about.</summary>
+        public static string DescribeMissingStoreTest(IReadOnlyList<ITestCase> missing)
+        {
+            if (missing == null || missing.Count == 0) return null;
+            var names = string.Join(", ", missing.Select(t => t.Id));
+            return (missing.Count == 1 ? "This test needs" : "These tests need") + " an object stored by a store test earlier in the same run, and no store test is selected, so "
+                + (missing.Count == 1 ? "it ends" : "they end") + " in INDETERMINATE: " + names + ".";
+        }
     }
 }

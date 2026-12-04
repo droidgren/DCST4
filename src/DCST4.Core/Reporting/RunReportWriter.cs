@@ -1,4 +1,5 @@
 using DCST4.Core.Capability;
+using DCST4.Core.Disk;
 using DCST4.Core.Network;
 using DCST4.Core.Performance;
 using DCST4.Core.Testing;
@@ -58,6 +59,7 @@ namespace DCST4.Core.Reporting
             var limits = results.Where(r => r.Limits != null).ToList();
             var commitments = results.Where(r => r.Commitment != null).ToList();
             var performance = results.Where(r => r.Performance != null).ToList();
+            var disks = results.Where(r => r.Disk != null).ToList();
             var failed = results.Where(r => r.Result == TestResultClass.FAIL || r.Result == TestResultClass.TIMEOUT || r.Result == TestResultClass.TOOL_ERROR).ToList();
 
             html.Open("nav");
@@ -70,6 +72,7 @@ namespace DCST4.Core.Reporting
             link("integrity", "Integrity", integrity.Count > 0);
             link("limits", "Limits", limits.Count > 0);
             link("commitment", "Storage Commitment", commitments.Count > 0);
+            link("disk", "Disk", disks.Count > 0);
             link("performance", "Performance", performance.Count > 0);
             link("timelines", "Timelines of failed tests", failed.Count > 0);
             html.Close("nav").Line();
@@ -83,6 +86,7 @@ namespace DCST4.Core.Reporting
             if (integrity.Count > 0) WriteIntegrity(html, integrity);
             if (limits.Count > 0) WriteLimits(html, limits);
             if (commitments.Count > 0) WriteCommitment(html, commitments);
+            if (disks.Count > 0) WriteDisk(html, disks);
             if (performance.Count > 0) WritePerformance(html, performance, options);
             if (failed.Count > 0) WriteTimelines(html, failed);
 
@@ -109,6 +113,7 @@ namespace DCST4.Core.Reporting
             html.Pair("Local SCP", $"{profile.LocalScpAe} on port {profile.LocalScpPort.ToString(CultureInfo.InvariantCulture)}");
             html.Pair("UID root", profile.UidRoot);
             html.Pair("Timeouts", $"connection {profile.ConnectionTimeoutSeconds} s, association {profile.AssociationTimeoutSeconds} s, response {profile.ResponseTimeoutSeconds} s");
+            if (profile.DiskWall != null) html.Pair("Disk wall", profile.DiskWall.Describe());
             html.Pair("DCST4 version", report.ToolVersion);
             html.Pair("Result file", options.RunName);
             html.Pair("Schema version", report.SchemaVersion.ToString(CultureInfo.InvariantCulture));
@@ -551,6 +556,52 @@ namespace DCST4.Core.Reporting
             html.Close("section").Line();
         }
 
+        // ---------------------------------------------------------------- disk
+
+        private static void WriteDisk(HtmlWriter html, List<TestResult> results)
+        {
+            Section(html, "disk", "Disk");
+            html.Element("p", "The disk of a folder on the computer DCST4 ran on, measured without DICOM. It is the destination's disk wall only when DCST4 ran on the destination's host or the folder is its storage. 1 MB is 1,000,000 bytes.", "class", "sub").Line();
+            foreach (var r in results)
+            {
+                var d = r.Disk;
+                html.Open("h3").Text(r.Name + ": ").Badge(r.Result).Close("h3").Line();
+                html.Element("p", r.Explanation, "class", "sub").Line();
+
+                html.Open("table", "class", "kv");
+                if (d.Settings != null)
+                {
+                    html.Pair("Folder", d.Settings.Folder);
+                    html.Pair("Settings", d.Settings.DescribePlan());
+                }
+                var drive = new List<string>();
+                if (d.DriveType != null) drive.Add(d.DriveType);
+                if (d.FileSystem != null) drive.Add(d.FileSystem);
+                if (d.DriveGigabytes.HasValue) drive.Add(ReportFormat.Decimal(d.DriveGigabytes.Value) + " GB");
+                if (drive.Count > 0) html.Pair("Drive", string.Join(", ", drive));
+                html.Pair("Disk wall", d.Wall().DescribeValues());
+                html.Close("table").Line();
+
+                html.Open("div", "class", "scroll").Open("table")
+                    .HeaderRow("Measure", "Amount#", "Per second#", "MB/s#", "Latency p50#", "p95#", "p99#", "Max#").Open("tbody");
+                html.Open("tr").Cell("Sequential write, flushed").Num(ReportFormat.Decimal(d.SequentialBytes / 1e6) + " MB").Num(string.Empty).Num(ReportFormat.Decimal(d.SequentialMegabytesPerSecond))
+                    .Num(string.Empty).Num(string.Empty).Num(string.Empty).Num(string.Empty).Close("tr").Line();
+                DiskRow(html, $"Small files of {ReportFormat.Number(d.SmallFileBytes / 1000)} KB, each flushed and closed", ReportFormat.Number(d.SmallFiles) + " files", ReportFormat.Decimal(d.SmallFilesPerSecond) + " files", ReportFormat.Decimal(d.SmallFilesMegabytesPerSecond), d.SmallFileLatency);
+                DiskRow(html, "4 KB write and flush", ReportFormat.Number(d.FsyncLatency?.Count ?? 0) + " flushes", string.Empty, string.Empty, d.FsyncLatency);
+                DiskRow(html, "Random 4 KB write, written through", ReportFormat.Number(d.RandomWrites) + " writes", ReportFormat.Decimal(d.RandomIops) + " IOPS", string.Empty, d.RandomLatency);
+                html.Close("tbody").Close("table").Close("div").Line();
+            }
+            html.Close("section").Line();
+        }
+
+        private static void DiskRow(HtmlWriter html, string measure, string amount, string perSecond, string megabytes, LatencySummary latency)
+        {
+            html.Open("tr").Cell(measure).Num(amount).Num(perSecond).Num(megabytes);
+            if (latency == null) html.Num(string.Empty).Num(string.Empty).Num(string.Empty).Num(string.Empty);
+            else html.Num(ReportFormat.Ms(latency.P50Ms)).Num(ReportFormat.Ms(latency.P95Ms)).Num(ReportFormat.Ms(latency.P99Ms)).Num(ReportFormat.Ms(latency.MaxMs));
+            html.Close("tr").Line();
+        }
+
         // ---------------------------------------------------------------- performance
 
         private static void WritePerformance(HtmlWriter html, List<TestResult> results, RunReportOptions options)
@@ -574,6 +625,9 @@ namespace DCST4.Core.Reporting
                 html.Pair("Stopped", p.DescribeStop());
                 if (r.Details != null && r.Details.TryGetValue("firstProblem", out var firstProblem)) html.Pair("First problem", firstProblem);
                 if (p.Saturation != null) html.Pair("Saturation", p.Saturation.Description);
+                html.Pair("Disk wall", p.DiskWall == null ? "not known, so throughput is shown only as measured" : p.DiskWall.Describe());
+                var share = p.DiskWall?.DescribeShare(p.Summary);
+                if (share != null) html.Pair("Share of the disk wall", (p.Mode == LoadMode.Ramp ? "The best step: " : string.Empty) + share);
                 if (p.Degradation != null) html.Pair("Degradation", p.Degradation.Description);
                 if (p.Client != null)
                 {
@@ -597,7 +651,7 @@ namespace DCST4.Core.Reporting
                 if (p.Mode == LoadMode.Ramp && p.Steps != null) rows.AddRange(p.Steps.Where(s => s?.Summary != null).Select(s => Tuple.Create($"Step {s.Step}: {s.Associations} associations", s.Summary, s.Saturated)));
                 else if (p.Summary != null) rows.Add(Tuple.Create(p.Mode == LoadMode.Soak ? "Soak" : "Run", p.Summary, false));
                 if (p.Mode == LoadMode.Soak && p.Windows != null) rows.AddRange(p.Windows.Where(w => w?.Summary != null).Select(w => Tuple.Create($"Window {w.Window}: {w.StartSecond}-{w.EndSecond} s", w.Summary, false)));
-                WriteSummaryTable(html, rows);
+                WriteSummaryTable(html, rows, p.DiskWall);
 
                 if (p.TimeToAvailable != null) WriteTimeToAvailable(html, p.TimeToAvailable);
             }
@@ -638,17 +692,25 @@ namespace DCST4.Core.Reporting
             return string.Join(", ", parts);
         }
 
-        private static void WriteSummaryTable(HtmlWriter html, List<Tuple<string, LoadSummary, bool>> rows)
+        private static void WriteSummaryTable(HtmlWriter html, List<Tuple<string, LoadSummary, bool>> rows, DiskWall wall)
         {
             if (rows.Count == 0) return;
-            html.Open("div", "class", "scroll").Open("table")
-                .HeaderRow("Window", "Stored#", "Stored/s#", "MB/s#", "Latency p50#", "p95#", "p99#", "Max#", "Response wait p95#", "Association setup p95#", "Not stored#", "Error rate#", "Raw statuses").Open("tbody");
+            var headers = new List<string> { "Window", "Stored#", "Stored/s#", "MB/s#" };
+            if (wall != null) headers.AddRange(new[] { "% of files/s wall#", "% of MB/s wall#" });
+            headers.AddRange(new[] { "Latency p50#", "p95#", "p99#", "Max#", "Response wait p95#", "Association setup p95#", "Not stored#", "Error rate#", "Raw statuses" });
+            html.Open("div", "class", "scroll").Open("table").HeaderRow(headers.ToArray()).Open("tbody");
             foreach (var row in rows)
             {
                 var s = row.Item2;
                 var latency = s.Latency ?? new LatencySummary();
                 html.Open("tr").Cell(row.Item1 + (row.Item3 ? " (saturated)" : string.Empty));
                 html.Num(ReportFormat.Number(s.Stored)).Num(ReportFormat.Decimal(s.StoredPerSecond)).Num(ReportFormat.Decimal(s.MegabytesPerSecond));
+                if (wall != null)
+                {
+                    var files = wall.PercentOfFiles(s);
+                    var megabytes = wall.PercentOfMegabytes(s);
+                    html.Num(files.HasValue ? ReportFormat.Percent(files.Value) : string.Empty).Num(megabytes.HasValue ? ReportFormat.Percent(megabytes.Value) : string.Empty);
+                }
                 html.Num(ReportFormat.Ms(latency.P50Ms)).Num(ReportFormat.Ms(latency.P95Ms)).Num(ReportFormat.Ms(latency.P99Ms)).Num(ReportFormat.Ms(latency.MaxMs));
                 html.Num(s.ResponseWait == null ? string.Empty : ReportFormat.Ms(s.ResponseWait.P95Ms)).Num(s.AssociationSetup == null ? string.Empty : ReportFormat.Ms(s.AssociationSetup.P95Ms));
                 var errors = s.Errors ?? new StatusClassCounts();

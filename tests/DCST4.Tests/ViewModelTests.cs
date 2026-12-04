@@ -240,6 +240,7 @@ namespace DCST4.Tests
                 vm.SelectedModality = Core.Generation.Modalities.ModalityCatalog.Find("CT");
                 settings["RealismLevel"] = "High";
                 settings["JpegLsNear"] = 9;
+                vm.SetDiskWall(new Core.Disk.DiskWall { MegabytesPerSecond = 80, FilesPerSecond = 200 });
 
                 h.ConfirmAnswer = false;
                 var savesBefore = h.Saves;
@@ -255,6 +256,7 @@ namespace DCST4.Tests
                 check("Confirmed: the Tests tab is the defaults, with nothing ticked", vm.TestUidRoot == "2.25" && vm.CommitWaitSeconds == 60 && vm.LimitMaxAssociations == 10 && vm.TestSuite.ResultsFolder == TestSuiteViewModel.DefaultResultsFolder
                     && vm.TestSuite.SelectedStoreSyntax == vm.TestSuite.StoreSyntaxChoices[0] && vm.TestSuite.Choices.All(c => !c.IsSelected), vm.TestSuite.ResultsFolder);
                 check("Confirmed: the Performance tab is the defaults", vm.Performance.SelectedMode == vm.Performance.Modes[0] && vm.Performance.Associations == Core.Performance.LoadSettings.DefaultAssociations, vm.Performance.Associations.ToString());
+                check("Confirmed: no disk wall and no disk test folder", vm.BuildDiskWall() == null && vm.DiskWallMegabytesPerSecond == 0 && vm.Performance.DiskSettings.Folder == null, vm.BuildDiskWall()?.Describe());
                 check("Confirmed: the exam and File > Settings are the defaults", vm.SelectedModality.Code == "CT" && vm.SeriesCount == 1 && !vm.BurnInText && (string)settings["TestPatientNaming"] == "MarkedTestName" && (string)settings["TestPatientIdSource"] == "Random" && (int)settings["ResponseTimeoutSeconds"] == 60, (string)settings["TestPatientNaming"] + " " + (string)settings["TestPatientIdSource"]);
                 check("Confirmed: Settings > Images is the defaults", (string)settings["RealismLevel"] == "Off" && (int)settings["JpegLsNear"] == 0 && vm.Lossy == null && vm.Realism == Core.Generation.Realism.RealismLevel.Off, (string)settings["RealismLevel"]);
                 check("Confirmed: the comparison threshold is the default", thresholdBefore == "25" && vm.Comparison.ThresholdText == "10" && (double)settings["CompareThresholdPercent"] == 10, vm.Comparison.ThresholdText);
@@ -824,6 +826,19 @@ namespace DCST4.Tests
             check("Q/R server: kept in the saved profiles", restored.QrUseSeparateServer && restored.QrServerHost.Trim() == "qr-host" && restored.QrServerPort == 4242, null);
             var old = ConnectionProfile.Deserialize("<?xml version=\"1.0\"?><ArrayOfConnectionProfile><ConnectionProfile><Name>Old</Name><ServerPort>104</ServerPort></ConnectionProfile></ArrayOfConnectionProfile>").Single();
             check("Q/R server: a profile from before reads as off", !old.QrUseSeparateServer && old.QrServerPort == 104, null);
+
+            // The disk wall belongs to the profile too: it describes the destination's host.
+            vm.SetDiskWall(new Core.Disk.DiskWall { MegabytesPerSecond = 120, FilesPerSecond = 300, Note = "fio" });
+            check("Disk wall: in the target profile and the plan", vm.BuildTargetProfile().DiskWall?.FilesPerSecond == 300 && vm.Performance.PlanText.Contains("Disk wall: 120 MB/s, 300 files/s (fio)"), vm.Performance.PlanText);
+            vm.ProfileName = "Test PACS";
+            vm.SaveProfileCommand.Execute(null);
+            vm.SelectedProfile = vm.Profiles.First(p => p.Name == "Another");
+            check("Disk wall: another profile without one clears it", vm.BuildDiskWall() == null && vm.BuildTargetProfile().DiskWall == null && !vm.Performance.PlanText.Contains("Disk wall"), vm.Performance.PlanText);
+            vm.SelectedProfile = vm.Profiles.First(p => p.Name == "Test PACS");
+            check("Disk wall: selecting the profile brings it back", vm.BuildDiskWall()?.MegabytesPerSecond == 120 && vm.DiskWallNote == "fio", null);
+            var restoredWall = ConnectionProfile.Deserialize(ConnectionProfile.Serialize(vm.Profiles)).Single(p => p.Name == "Test PACS");
+            check("Disk wall: kept in the saved profiles, and a profile from before has none", restoredWall.DiskWallFilesPerSecond == 300 && restoredWall.DiskWallNote == "fio" && old.DiskWallMegabytesPerSecond == 0 && old.DiskWallFilesPerSecond == 0, null);
+            vm.SetDiskWall(null);
             vm.QrUseSeparateServer = false;
             h.Saves = 2; // The save above is not one the delete checks below count.
 
@@ -1586,7 +1601,7 @@ namespace DCST4.Tests
             p.MaxInstances = 0;
 
             check("The plan states the count before anything is sent", p.PlanText.StartsWith("Stores 6 new objects", StringComparison.Ordinal) && !p.PlanText.Contains("delete"), p.PlanText);
-            check("The Performance tests are not on the Tests tab", vm.TestSuite.Choices.All(c => c.Test.Category != TestCategory.Performance), null);
+            check("The Performance and Disk tests are not on the Tests tab", vm.TestSuite.Choices.All(c => !TestCatalog.IsOptIn(c.Test)), null);
 
             Scp.Reset();
             string asked = null;
@@ -1618,6 +1633,45 @@ namespace DCST4.Tests
             var seriesOffReport = Directory.GetFiles(vm.TestSuite.ResultsFolder, "DCST4-run-*.html").OrderBy(File.GetLastWriteTimeUtc).LastOrDefault();
             var seriesOffHtml = seriesOffReport == null ? string.Empty : File.ReadAllText(seriesOffReport);
             check("Series off: the HTML report still has the per-second chart, from memory", seriesOffHtml.Contains("<svg") && !seriesOffHtml.Contains("series file of this test was not found"), seriesOffReport);
+
+            // ------------------------------------------------ the disk wall
+            var diskBefore = p.DiskSettings;
+            var wallBefore = vm.BuildDiskWall();
+            h.Messages.Clear();
+            p.ApplyDiskSettings(new Core.Disk.DiskProbeSettings());
+            await h.Execute(vm.MeasureDiskCommand);
+            check("Measure disk wall: without a folder it says where to set one", h.Messages.Count == 1 && h.Messages[0].Contains("Performance settings"), string.Join("; ", h.Messages));
+
+            var diskFolder = Path.Combine(temp, "perf-disk");
+            Directory.CreateDirectory(diskFolder);
+            p.ApplyDiskSettings(new Core.Disk.DiskProbeSettings { Folder = diskFolder, SequentialMegabytes = 4, SmallFiles = 10, SmallFileKilobytes = 8, FsyncCount = 10, RandomSeconds = 0.3 });
+            var diskQuestions = new List<string>();
+            vm.Confirm = message => { diskQuestions.Add(message); return true; };
+            Scp.Reset();
+            await h.Execute(vm.MeasureDiskCommand);
+            var measuredWall = vm.BuildDiskWall();
+            check("Measure disk wall: asks first, then offers the result as the destination's wall", diskQuestions.Count == 2 && diskQuestions[0].Contains("Nothing is sent") && diskQuestions[1].Contains("MOCKSCP at 127.0.0.1:" + port), string.Join(" | ", diskQuestions));
+            check("Measure disk wall: the numbers on the tab, nothing sent, the folder deleted", p.HasDiskText && p.DiskText.Contains("Sequential write") && p.Verdict.StartsWith("PASS", StringComparison.Ordinal)
+                && Scp.StoreCount == 0 && Directory.GetDirectories(diskFolder).Length == 0, p.DiskText);
+            check("Measure disk wall: a yes makes it the wall, with a note", measuredWall != null && measuredWall.MegabytesPerSecond > 0 && measuredWall.FilesPerSecond > 0 && vm.DiskWallNote.StartsWith("disk-wall, ", StringComparison.Ordinal), measuredWall?.Describe());
+
+            vm.SetDiskWall(new Core.Disk.DiskWall { MegabytesPerSecond = 1, FilesPerSecond = 2 });
+            vm.Confirm = message => true;
+            Scp.Reset();
+            await h.Execute(vm.RunPerformanceCommand);
+            check("A load run with a wall shows its share", p.Rows.Count == 1 && p.Rows[0].WallFiles.EndsWith(" %", StringComparison.Ordinal) && p.HasDiskText && p.DiskText.StartsWith("Disk wall: 1 MB/s, 2 files/s", StringComparison.Ordinal), p.DiskText);
+
+            var wallDialog = new PerformanceSettingsViewModel(p, vm.BuildDiskWall(), vm.SetDiskWall);
+            check("Settings wallDialog: shows the wall and the disk test", wallDialog.WallMegabytesPerSecond == "1" && wallDialog.WallFilesPerSecond == "2" && wallDialog.DiskFolder == diskFolder && wallDialog.DiskMegabytes == "4", wallDialog.WallMegabytesPerSecond);
+            wallDialog.DiskFolder = "relative";
+            check("Settings wallDialog: a relative disk folder is refused", wallDialog.Apply()?.StartsWith("Disk test:", StringComparison.Ordinal) == true, wallDialog.Apply());
+            wallDialog.DiskFolder = string.Empty;
+            wallDialog.WallMegabytesPerSecond = "0";
+            wallDialog.WallFilesPerSecond = "0";
+            check("Settings wallDialog: OK with no folder and no wall clears both", wallDialog.Apply() == null && vm.BuildDiskWall() == null && p.DiskSettings.Folder == null, null);
+
+            p.ApplyDiskSettings(diskBefore);
+            vm.SetDiskWall(wallBefore);
             vm.WriteResultSeries = true;
 
             // The progress bar follows a soak while it runs, against its duration.
@@ -1710,7 +1764,7 @@ namespace DCST4.Tests
             check("Check all: clear at the start", suite.AllSelected == false && suite.SelectionText == $"0 of {total} ticked", suite.SelectionText);
             check("Groups: every test in exactly one, the one it names", suite.Groups.Sum(g => g.Tests.Count) == total && suite.Choices.All(c => suite.Groups.Single(g => g.Tests.Contains(c)).Name == c.Group), null);
             check("Groups: in the order of TestGroups, none empty, all folded, no Performance group",
-                suite.Groups.Select(g => g.Name).SequenceEqual(TestGroups.All.Where(n => suite.Groups.Any(g => g.Name == n))) && suite.Groups.All(g => g.Tests.Count > 0 && !g.IsExpanded) && suite.Groups.All(g => g.Name != TestGroups.Performance),
+                suite.Groups.Select(g => g.Name).SequenceEqual(TestGroups.All.Where(n => suite.Groups.Any(g => g.Name == n))) && suite.Groups.All(g => g.Tests.Count > 0 && !g.IsExpanded) && suite.Groups.All(g => g.Name != TestGroups.Performance && g.Name != TestGroups.Disk),
                 string.Join(", ", suite.Groups.Select(g => g.Name)));
 
             var store = suite.Groups.Single(g => g.Name == TestGroups.Store);
@@ -1812,7 +1866,7 @@ namespace DCST4.Tests
             var questions = new List<string>();
             vm.Confirm = question => { questions.Add(question); return h.ConfirmAnswer; };
 
-            check("The list holds the catalog without the Performance tests, none ticked", suite.Choices.Count == TestCatalog.All.Count(t => t.Category != TestCategory.Performance) && suite.Choices.All(c => !c.IsSelected), suite.Choices.Count.ToString());
+            check("The list holds the catalog without the Performance and Disk tests, none ticked", suite.Choices.Count == TestCatalog.All.Count(t => !TestCatalog.IsOptIn(t)) && suite.Choices.All(c => !c.IsSelected), suite.Choices.Count.ToString());
             TestGroupsInTheList(suite, check);
             TestSettingsCopy(vm, folder, check);
             foreach (var choice in suite.Choices) choice.IsSelected = choice.Test.Id == "c-echo";
@@ -1828,6 +1882,23 @@ namespace DCST4.Tests
             check("Run: progress reached the end", vm.ProgressValue == 1 && vm.ProgressMaximum == 1, vm.ProgressValue.ToString());
             check("Run: files written", suite.LastResultFiles != null && File.Exists(suite.LastResultFiles.Json) && File.Exists(suite.LastResultFiles.Csv), vm.StatusText);
             check("Run: status names the folder", vm.StatusText.Contains(suite.ResultsFolder), vm.StatusText);
+
+            // A test that needs what a store test stored, ticked without one, is asked about before the run.
+            foreach (var choice in suite.Choices) choice.IsSelected = choice.Test.Id == "query-levels";
+            string missingQuestion = null;
+            vm.Confirm = question => { missingQuestion = question; return false; };
+            suite.Rows.Clear();
+            await h.Execute(vm.RunTestsCommand);
+            check("Needs a store test: asked first, naming the test, and a No runs nothing", missingQuestion != null && missingQuestion.Contains("query-levels") && missingQuestion.Contains("INDETERMINATE")
+                && missingQuestion.EndsWith("Start anyway?") && suite.Rows.Count == 0 && vm.StatusText == "Tests not started.", missingQuestion);
+            foreach (var choice in suite.Choices) choice.IsSelected = choice.Test.Id == "query-levels" || choice.Test.Id == "store-ct";
+            missingQuestion = null;
+            var storingQuestions = 0;
+            vm.Confirm = question => { if (question.Contains("INDETERMINATE")) missingQuestion = question; else storingQuestions++; return false; };
+            await h.Execute(vm.RunTestsCommand);
+            check("Needs a store test: with store-ct ticked, only the store question", missingQuestion == null && storingQuestions == 1, missingQuestion);
+            vm.Confirm = question => { questions.Add(question); return h.ConfirmAnswer; };
+            foreach (var choice in suite.Choices) choice.IsSelected = choice.Test.Id == "c-echo";
 
             var appJson = File.ReadAllText(suite.LastResultFiles.Json, Encoding.UTF8);
             var appCsv = File.ReadAllText(suite.LastResultFiles.Csv, Encoding.UTF8);
@@ -1971,7 +2042,8 @@ namespace DCST4.Tests
             var old = ConnectionProfile.Deserialize(oldXml).Single();
             check("Old profile: still reads", old.Name == "From 1.2" && old.ServerPort == 4242, old.Name);
             var roundTripped = ConnectionProfile.Deserialize(ConnectionProfile.Serialize(new[] { old })).Single();
-            check("Old profile: the only new fields are the four of the Q/R server, which read as off", typeof(ConnectionProfile).GetProperties().Length == 12 && roundTripped.TlsClientCertThumbprint == "AA11" && !roundTripped.QrUseSeparateServer && roundTripped.QrServerPort == 104, typeof(ConnectionProfile).GetProperties().Length.ToString());
+            check("Old profile: the only new fields are the four of the Q/R server and the three of the disk wall, which read as off", typeof(ConnectionProfile).GetProperties().Length == 15 && roundTripped.TlsClientCertThumbprint == "AA11" && !roundTripped.QrUseSeparateServer && roundTripped.QrServerPort == 104
+                && roundTripped.DiskWallMegabytesPerSecond == 0 && roundTripped.DiskWallFilesPerSecond == 0 && roundTripped.DiskWallNote == null, typeof(ConnectionProfile).GetProperties().Length.ToString());
 
             vm.Profiles.Add(old);
             vm.SelectedProfile = old;
@@ -2477,11 +2549,13 @@ namespace DCST4.Tests
                 check("Performance settings: every setting has a tooltip", bare.Count == 0, string.Join("; ", bare));
                 var performanceBoxes = LogicalDescendants(performanceContent).OfType<TextBox>().ToList();
                 var performanceProblems = listener.Errors.Where(e => e.Contains("PerformanceSettingsViewModel")).ToList();
-                check("Performance settings: every binding resolves and every box shows its value", performanceProblems.Count == 0 && performanceBoxes.Count == 17 && performanceBoxes.All(b => b.Text.Length > 0),
+                // The note and the folder of the disk wall are empty until filled in.
+                check("Performance settings: every binding resolves and every box shows its value", performanceProblems.Count == 0 && performanceBoxes.Count == 26
+                    && performanceBoxes.Where(b => b.Name != "WallNoteBox" && b.Name != "DiskFolderBox").All(b => b.Text.Length > 0),
                     string.Join("\n", performanceProblems) + " " + performanceBoxes.Count);
                 check("Performance settings: a note says where the result files are set", pointsToResults(performanceContent), null);
                 var groups = LogicalDescendants(performanceContent).OfType<GroupBox>().Select(g => (string)g.Header).ToList();
-                check("Performance settings: Every test comes right after Associations", groups.Count == 6 && groups[0] == "Associations" && groups[1] == "Every test", string.Join(", ", groups));
+                check("Performance settings: Every test comes right after Associations, and the disk wall last", groups.Count == 7 && groups[0] == "Associations" && groups[1] == "Every test" && groups[6] == "Disk wall", string.Join(", ", groups));
                 check("Performance tab: no settings boxes left, only the test and the mix", LogicalDescendants(content).OfType<TextBox>().All(t => !(System.Windows.Data.BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.ParentBinding.Path.Path ?? string.Empty).StartsWith("Performance.", StringComparison.Ordinal)
                     || t.IsReadOnly), null);
                 if (!string.IsNullOrEmpty(picture))

@@ -79,6 +79,9 @@ namespace DCST4.Core.Testing
         /// </summary>
         public string MetricsFolder { get; set; }
 
+        /// <summary>What disk-wall writes and where. Null when the front-end gave no folder, which the test reports as a local problem.</summary>
+        public DCST4.Core.Disk.DiskProbeSettings Disk { get; set; }
+
         /// <summary>Returns the first problem, or null if the options can be used.</summary>
         public string Validate()
         {
@@ -199,6 +202,17 @@ namespace DCST4.Core.Testing
 
         /// <summary>In the order they were stored.</summary>
         public List<StoredObjectRecord> Objects { get; } = new List<StoredObjectRecord>();
+
+        /// <summary>What disk-wall measured in this run. The load tests after it read their throughput against it, before the profile's.</summary>
+        public DCST4.Core.Disk.DiskWall MeasuredDiskWall { get; set; }
+
+        /// <summary>The wall a load test reads its throughput against: measured in this run, else the profile's. Null when neither is known.</summary>
+        public DCST4.Core.Disk.DiskWall DiskWallFor(TargetProfile profile)
+        {
+            if (MeasuredDiskWall != null && !MeasuredDiskWall.IsEmpty) return MeasuredDiskWall.WithSource(DCST4.Core.Disk.DiskWall.SourceDiskTest);
+            var entered = profile?.DiskWall;
+            return entered == null || entered.IsEmpty ? null : entered.WithSource(DCST4.Core.Disk.DiskWall.SourceProfile);
+        }
 
         /// <summary>Created when first needed.</summary>
         public string WorkFolder

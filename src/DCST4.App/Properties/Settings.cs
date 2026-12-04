@@ -57,6 +57,18 @@ namespace DCST4.Properties
         [UserScopedSetting, DefaultSettingValue("104")]
         public int QrServerPort { get => (int)this[nameof(QrServerPort)]; set => this[nameof(QrServerPort)] = value; }
 
+        /// <summary>The disk wall of the destination's host in MB/s, 0 when not known. Saved with the profile too.</summary>
+        [UserScopedSetting, DefaultSettingValue("0")]
+        public double DiskWallMegabytesPerSecond { get => (double)this[nameof(DiskWallMegabytesPerSecond)]; set => this[nameof(DiskWallMegabytesPerSecond)] = value; }
+
+        /// <summary>The disk wall of the destination's host in small files per second, 0 when not known. Saved with the profile too.</summary>
+        [UserScopedSetting, DefaultSettingValue("0")]
+        public double DiskWallFilesPerSecond { get => (double)this[nameof(DiskWallFilesPerSecond)]; set => this[nameof(DiskWallFilesPerSecond)] = value; }
+
+        /// <summary>How the disk wall was measured. Saved with the profile too.</summary>
+        [UserScopedSetting, DefaultSettingValue("")]
+        public string DiskWallNote { get => (string)this[nameof(DiskWallNote)]; set => this[nameof(DiskWallNote)] = value; }
+
         /// <summary>Saved destination profiles, serialized as XML.</summary>
         [UserScopedSetting, DefaultSettingValue("")]
         public string ConnectionProfiles { get => (string)this[nameof(ConnectionProfiles)]; set => this[nameof(ConnectionProfiles)] = value; }
@@ -228,6 +240,10 @@ namespace DCST4.Properties
         /// <summary>Load, Ramp or Soak.</summary>
         [UserScopedSetting, DefaultSettingValue("Load")]
         public string PerformanceMode { get => (string)this[nameof(PerformanceMode)]; set => this[nameof(PerformanceMode)] = value; }
+
+        /// <summary>What Measure disk wall writes and where, as the JSON of a DiskProbeSettings. Empty = the defaults, with no folder.</summary>
+        [UserScopedSetting, DefaultSettingValue("")]
+        public string DiskProbeSettings { get => (string)this[nameof(DiskProbeSettings)]; set => this[nameof(DiskProbeSettings)] = value; }
         // ------------------------------------------------------------ Output
         [UserScopedSetting, DefaultSettingValue("True")]
         public bool SendImages { get => (bool)this[nameof(SendImages)]; set => this[nameof(SendImages)] = value; }

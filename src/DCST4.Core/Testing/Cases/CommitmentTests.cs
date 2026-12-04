@@ -331,7 +331,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>Storage Commitment for everything the store tests of this run stored. The Committed step of the chain.</summary>
-    public sealed class CommitStoredTest : ITestCase
+    public sealed class CommitStoredTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "commit-stored";
         public string Name => "Storage Commitment: every stored instance";
@@ -406,7 +406,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>Storage Commitment that includes an instance never stored. The system must refuse that one and commit the rest.</summary>
-    public sealed class CommitUnknownInstanceTest : ITestCase
+    public sealed class CommitUnknownInstanceTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "commit-unknown-instance";
         public string Name => "Storage Commitment: an instance that was never stored";

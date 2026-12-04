@@ -271,7 +271,8 @@ namespace DCST4.Core.Reporting
             // ---- performance
             var load = result("load-throughput")?.Performance;
             add("throughput", Performance, "Throughput", load?.Summary == null || load.Summary.Stored == 0 ? null
-                : $"{ReportFormat.Decimal(load.Summary.StoredPerSecond)} stored/s on {load.Settings?.Associations.ToString(CultureInfo.InvariantCulture) ?? "?"} associations, mix {load.Mix}", "load-throughput", true);
+                : $"{ReportFormat.Decimal(load.Summary.StoredPerSecond)} stored/s on {load.Settings?.Associations.ToString(CultureInfo.InvariantCulture) ?? "?"} associations, mix {load.Mix}"
+                    + (load.DiskWall?.DescribeShare(load.Summary) is string wallShare ? $" ({wallShare})" : string.Empty), "load-throughput", true);
             add("latency-p95", Performance, "C-STORE latency p95", load?.Summary?.Latency == null || load.Summary.Latency.Count == 0 ? null : ReportFormat.Ms(load.Summary.Latency.P95Ms), "load-throughput", true);
             var ramp = result("load-ramp")?.Performance;
             add("saturation", Performance, "Saturation", ramp?.Saturation == null ? null

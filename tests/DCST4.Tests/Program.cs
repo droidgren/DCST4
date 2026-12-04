@@ -129,11 +129,12 @@ namespace DCST4.Tests
             var temp = Path.Combine(Path.GetTempPath(), "DCST4Tests_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
 
-            if (args.Length == 1 && (args[0] == "limits" || args[0] == "perf"))
+            if (args.Length == 1 && (args[0] == "limits" || args[0] == "perf" || args[0] == "disk"))
             {
                 try
                 {
                     if (args[0] == "limits") LimitsTests.Run(temp, Check).GetAwaiter().GetResult();
+                    else if (args[0] == "disk") DiskTests.Run(temp, Check).GetAwaiter().GetResult();
                     else PerformanceTests.Run(temp, Check).GetAwaiter().GetResult();
                 }
                 catch (Exception ex)
@@ -222,6 +223,7 @@ namespace DCST4.Tests
                 TestTls().GetAwaiter().GetResult();
                 LimitsTests.Run(temp, Check).GetAwaiter().GetResult();
                 PerformanceTests.Run(temp, Check).GetAwaiter().GetResult();
+                DiskTests.Run(temp, Check).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
