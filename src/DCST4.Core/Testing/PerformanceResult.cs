@@ -53,6 +53,9 @@ namespace DCST4.Core.Testing
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TimeToAvailable TimeToAvailable { get; set; }
         public ClientHealth Client { get; set; }
+        /// <summary>What the throughput is read against: disk-wall in the same run, else the profile's wall. Null when neither is known.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DCST4.Core.Disk.DiskWall DiskWall { get; set; }
         /// <summary>The series file, one row per second, written while the test ran. Null if no folder was given.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string SeriesFile { get; set; }

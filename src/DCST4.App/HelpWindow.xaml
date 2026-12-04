@@ -745,6 +745,13 @@
                         test to see what it does, what it needs, what it stores and its id for the command line.
                     </Paragraph>
                     <Paragraph>
+                        <Bold>Tests that need a store test.</Bold> The query and retrieve tests, verify-integrity and the Storage
+                        Commitment tests work on what a store test stored earlier in the same run. Ticked without any store test,
+                        they can only end in INDETERMINATE, so <Bold>Run tests</Bold> names them and asks whether to start anyway.
+                        Tick a store test, such as store-ct, to give them an object. The command line prints the same as a warning
+                        and goes on.
+                    </Paragraph>
+                    <Paragraph>
                         C-MOVE and Storage Commitment reports go to <Bold>Listen AET (SCP)</Bold> and <Bold>Port</Bold> under
                         <Bold>Local</Bold>, at the top left. The other settings of the tests are in <Bold>Test settings...</Bold>: the UID
                         root, the transfer syntax of the store tests, the Storage Commitment times, the settings of the limit,
@@ -1129,6 +1136,36 @@
                         announces and sends with. The results go to the results folder set under <Bold>File &gt; Settings</Bold>, with a file of
                         one row per second next to them if <Bold>Performance series (CSV)</Bold> is ticked there. <Bold>Cancel</Bold> stops the run within a few seconds and releases the
                         associations.
+                    </Paragraph>
+                    <Paragraph Style="{StaticResource H2}">The disk wall</Paragraph>
+                    <Paragraph>
+                        Stored/s and MB/s depend as much on the disk of the PACS's host as on the PACS. A PACS that stores one
+                        file per image pays for creating the file, flushing it to the disk, an antivirus scan and any virtual
+                        disk layer, and the same software can be ten times faster on another host. The <Bold>disk wall</Bold>
+                        is how fast that host's storage is without DICOM: sequential write in MB/s, and small files of about one
+                        image, each written, flushed and closed, per second. With a wall, the table, the plan and the report
+                        also show each load run's stored/s as a share of the files/s and its MB/s as a share of the MB/s, which
+                        says something also on another host: 4 % of the wall is far from the disk, 90 % is the disk.
+                    </Paragraph>
+                    <Paragraph>
+                        Enter the wall under <Bold>Disk wall</Bold> in <Bold>Performance settings...</Bold>, with a note on how
+                        it was measured. It belongs to the destination: <Bold>Save</Bold> beside the profile keeps it, and a
+                        profile without one clears it. It is never a setting of the test, so two runs with different walls can
+                        still be compared, and the share of the wall is shown in a comparison but never counted as a regression.
+                    </Paragraph>
+                    <Paragraph Style="{StaticResource H2}">Measuring the disk wall</Paragraph>
+                    <Paragraph>
+                        <Bold>Measure disk wall</Bold> on the tab measures the folder set under <Bold>Disk wall</Bold> in
+                        <Bold>Performance settings...</Bold>, on this computer: one file of 1024 MB written and flushed, 500
+                        files of 128 KB each flushed and closed, 500 writes of 4 KB each flushed, and random 4 KB writes for
+                        10 s, by default. Nothing is sent to the destination, and the folder it writes in is deleted afterwards,
+                        also when you cancel. The numbers appear above the table, and DCST4 offers them as the destination's
+                        wall. That is right only when DCST4 runs on the destination's host, or the folder is where it stores.
+                    </Paragraph>
+                    <Paragraph>
+                        For a PACS on another computer, measure on that computer and enter the numbers. On Linux, fio measures
+                        the same things, and the README has the commands. On Windows, run DCST4.Cli.exe with the test disk-wall
+                        there, or diskspd for the sequential and random writes.
                     </Paragraph>
                 </Section>
 

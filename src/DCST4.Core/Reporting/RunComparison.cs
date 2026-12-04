@@ -143,6 +143,7 @@ namespace DCST4.Core.Reporting
                 CompareChain(runs[0].Report, run.Report, delta);
                 CompareBehaviour(runs[0].Report, run.Report, delta);
                 ComparePerformance(runs[0].Report, run.Report, delta, options);
+                CompareDisk(runs[0].Report, run.Report, delta, options);
                 result.Runs.Add(delta);
             }
             return result;
@@ -395,6 +396,19 @@ namespace DCST4.Core.Reporting
                     AddSummary(delta, before.TestId, "run", a.Summary, b.Summary, options);
                 }
 
+                // The share of the disk wall is shown and never judged: the wall belongs to the host, and a run against
+                // another host or a wall measured again moves it without the destination having changed.
+                if (a.DiskWall != null && b.DiskWall != null && a.Summary != null && b.Summary != null && a.Summary.Stored > 0 && b.Summary.Stored > 0)
+                {
+                    var scope = a.Mode == LoadMode.Ramp ? "best step" : "run";
+                    var filesBefore = a.DiskWall.PercentOfFiles(a.Summary);
+                    var filesNow = b.DiskWall.PercentOfFiles(b.Summary);
+                    if (filesBefore.HasValue && filesNow.HasValue) delta.Performance.Add(Relative(before.TestId, scope, "Share of the files/s disk wall", "%", filesBefore.Value, filesNow.Value, true, false, options, 0));
+                    var megabytesBefore = a.DiskWall.PercentOfMegabytes(a.Summary);
+                    var megabytesNow = b.DiskWall.PercentOfMegabytes(b.Summary);
+                    if (megabytesBefore.HasValue && megabytesNow.HasValue) delta.Performance.Add(Relative(before.TestId, scope, "Share of the MB/s disk wall", "%", megabytesBefore.Value, megabytesNow.Value, true, false, options, 0));
+                }
+
                 var availableBefore = a.TimeToAvailable?.Available;
                 var availableNow = b.TimeToAvailable?.Available;
                 if (availableBefore != null && availableNow != null && availableBefore.Count > 0 && availableNow.Count > 0)
@@ -412,6 +426,29 @@ namespace DCST4.Core.Reporting
                         Baseline = Shown(row.Baseline, row.Unit), Value = Shown(row.Value, row.Unit), Note = DeltaText(row),
                     });
                 }
+            }
+        }
+
+        /// <summary>
+        /// The disk of the computer DCST4 ran on. Shown with its change and never a regression, since it describes a host and
+        /// not the destination. Runs whose disk tests wrote different amounts are compared all the same, and the table says so.
+        /// </summary>
+        private static void CompareDisk(TestRunReport baseline, TestRunReport run, RunDelta delta, ComparisonOptions options)
+        {
+            foreach (var before in baseline.Results.Where(r => r.Disk != null && r.TestId != null))
+            {
+                var now = run.Results.FirstOrDefault(r => r.TestId == before.TestId);
+                if (now?.Disk == null) continue;
+                var a = before.Disk;
+                var b = now.Disk;
+                const string scope = "disk";
+                delta.Performance.Add(Relative(before.TestId, scope, "Sequential write", "MB/s", a.SequentialMegabytesPerSecond, b.SequentialMegabytesPerSecond, true, false, options, 0));
+                delta.Performance.Add(Relative(before.TestId, scope, "Small files per second", "/s", a.SmallFilesPerSecond, b.SmallFilesPerSecond, true, false, options, 0));
+                if (a.FsyncLatency != null && b.FsyncLatency != null && a.FsyncLatency.Count > 0 && b.FsyncLatency.Count > 0)
+                {
+                    delta.Performance.Add(Relative(before.TestId, scope, "Flush p95", "ms", a.FsyncLatency.P95Ms, b.FsyncLatency.P95Ms, false, false, options, options.LatencyFloorMs));
+                }
+                delta.Performance.Add(Relative(before.TestId, scope, "Random 4 KB writes", "IOPS", a.RandomIops, b.RandomIops, true, false, options, 0));
             }
         }
 

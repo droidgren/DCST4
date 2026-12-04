@@ -154,7 +154,7 @@ namespace DCST4.ViewModels
         public TestSuiteViewModel()
         {
             // The Performance tests have a tab of their own, with their settings, the planned total and the chart.
-            foreach (var test in TestCatalog.All.Where(t => t.Category != TestCategory.Performance))
+            foreach (var test in TestCatalog.All.Where(t => !TestCatalog.IsOptIn(t)))
             {
                 var choice = new TestChoice(test);
                 choice.SelectionChanged += () => { OnPropertyChanged(nameof(AllSelected)); OnPropertyChanged(nameof(SelectionText)); };

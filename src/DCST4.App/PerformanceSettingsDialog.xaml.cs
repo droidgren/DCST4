@@ -25,5 +25,21 @@ namespace DCST4
             }
             DialogResult = true;
         }
+
+        private void BrowseDiskFolderButton_Click(object sender, RoutedEventArgs e)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Select a folder on the disk to measure. DCST4 makes a folder in it and deletes it afterwards.",
+                SelectedPath = _settings.DiskFolder,
+            })
+            {
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    _settings.DiskFolder = dialog.SelectedPath;
+                    DiskFolderBox.Text = dialog.SelectedPath;
+                }
+            }
+        }
     }
 }

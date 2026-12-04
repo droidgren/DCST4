@@ -1,3 +1,4 @@
+using DCST4.Core.Disk;
 using DCST4.Core.Performance;
 using DCST4.Core.Testing;
 using DCST4.Core.Testing.Cases;
@@ -40,6 +41,10 @@ namespace DCST4.ViewModels
         public string LatencyP99 { get; set; }
         public string LatencyMax { get; set; }
         public string Setup { get; set; }
+        /// <summary>Stored per second as a share of the disk wall's files/s. Empty without a wall.</summary>
+        public string WallFiles { get; set; }
+        /// <summary>MB per second as a share of the disk wall's MB/s. Empty without a wall.</summary>
+        public string WallMegabytes { get; set; }
         public long NotStored { get; set; }
         public string Note { get; set; }
         /// <summary>The ramp step where saturation was found, or a window that counts as degraded.</summary>
@@ -49,9 +54,12 @@ namespace DCST4.ViewModels
 
         internal static string Ms(double value) => value.ToString(value < 10 ? "0.00" : "0.0", CultureInfo.InvariantCulture);
         internal static string Rate(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+        internal static string Share(double? percent) => percent.HasValue ? DiskWall.PercentText(percent.Value) : string.Empty;
 
-        internal static LoadSummaryRow From(string label, int associations, LoadSummary summary) => new LoadSummaryRow
+        internal static LoadSummaryRow From(string label, int associations, LoadSummary summary, DiskWall wall = null) => new LoadSummaryRow
         {
+            WallFiles = Share(wall?.PercentOfFiles(summary)),
+            WallMegabytes = Share(wall?.PercentOfMegabytes(summary)),
             Label = label,
             Associations = associations,
             Stored = summary.Stored,
@@ -81,10 +89,14 @@ namespace DCST4.ViewModels
         private string _availability;
         private string _files;
         private Func<string> _target = () => "the destination";
+        private Func<DiskWall> _diskWall = () => null;
+        private DiskProbeSettings _disk;
+        private string _diskText;
 
-        public PerformanceViewModel(string savedSettings = null, string savedMode = null)
+        public PerformanceViewModel(string savedSettings = null, string savedMode = null, string savedDisk = null)
         {
             _settings = Parse(savedSettings) ?? new LoadSettings();
+            _disk = ParseDisk(savedDisk) ?? new DiskProbeSettings();
             _mode = Modes.FirstOrDefault(m => string.Equals(m.Mode.ToString(), savedMode, StringComparison.OrdinalIgnoreCase)) ?? Modes[0];
         }
 
@@ -240,8 +252,49 @@ namespace DCST4.ViewModels
             }
         }
 
-        /// <summary>The planned total, or what is wrong with the settings.</summary>
-        public string PlanText => Problem ?? _settings.DescribePlan(_mode.Mode, _target());
+        /// <summary>The planned total, or what is wrong with the settings, and the disk wall the throughput will be read against.</summary>
+        public string PlanText
+        {
+            get
+            {
+                var problem = Problem;
+                if (problem != null) return problem;
+                var wall = _diskWall();
+                return _settings.DescribePlan(_mode.Mode, _target()) + (wall == null ? string.Empty : " Disk wall: " + wall.Describe() + ".");
+            }
+        }
+
+        /// <summary>Where the destination's disk wall comes from. Set by the main view model, which keeps it with the destination.</summary>
+        public void SetDiskWall(Func<DiskWall> wall)
+        {
+            _diskWall = wall ?? (() => null);
+            OnPropertyChanged(nameof(PlanText));
+        }
+
+        /// <summary>A copy of what Measure disk wall writes and where.</summary>
+        public DiskProbeSettings DiskSettings => _disk.Clone();
+
+        /// <summary>Takes the disk test's settings from the Performance settings dialog, which has checked them.</summary>
+        public void ApplyDiskSettings(DiskProbeSettings settings)
+        {
+            _disk = (settings ?? throw new ArgumentNullException(nameof(settings))).Clone();
+            SettingsChanged?.Invoke();
+        }
+
+        public string SaveDiskSettings() => JsonSerializer.Serialize(_disk);
+
+        private static DiskProbeSettings ParseDisk(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                return JsonSerializer.Deserialize<DiskProbeSettings>(json);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
 
         public LoadSettings Settings
         {
@@ -344,6 +397,7 @@ namespace DCST4.ViewModels
         public void ResetToDefaults()
         {
             _settings = new LoadSettings();
+            _disk = new DiskProbeSettings();
             _mode = Modes[0];
             OnPropertyChanged(string.Empty);
             SettingsChanged?.Invoke();
@@ -356,6 +410,7 @@ namespace DCST4.ViewModels
             Rows.Clear();
             Verdict = null;
             Availability = null;
+            DiskText = null;
             Files = null;
             LastResultFiles = null;
             SeriesVersion++;
@@ -367,6 +422,9 @@ namespace DCST4.ViewModels
 
         public string Verdict { get => _verdict; private set { _verdict = value; OnPropertyChanged(); } }
         public string Availability { get => _availability; private set { _availability = value; OnPropertyChanged(); } }
+        /// <summary>What the disk test measured, a line per measure, or the disk wall a load run was read against. Null when there is nothing to say.</summary>
+        public string DiskText { get => _diskText; private set { _diskText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasDiskText)); } }
+        public bool HasDiskText => !string.IsNullOrEmpty(_diskText);
         public string Files { get => _files; set { _files = value; OnPropertyChanged(); } }
 
         /// <summary>The result files of the last run on this tab, or null if it wrote none.</summary>
@@ -380,13 +438,16 @@ namespace DCST4.ViewModels
             Rows.Clear();
             var p = result.Performance;
             Verdict = result.Result + ": " + result.Explanation;
+            DiskText = result.Disk != null ? DescribeDisk(result.Disk)
+                : p?.DiskWall != null ? "Disk wall: " + p.DiskWall.Describe() + "." + (p.DiskWall.DescribeShare(p.Summary) is string share ? " " + (p.Steps != null ? "The best step: " : string.Empty) + share + "." : string.Empty)
+                : null;
             if (p == null) return;
 
             if (p.Steps != null)
             {
                 foreach (var step in p.Steps)
                 {
-                    var row = LoadSummaryRow.From("Step " + step.Step.ToString(CultureInfo.InvariantCulture), step.Associations, step.Summary);
+                    var row = LoadSummaryRow.From("Step " + step.Step.ToString(CultureInfo.InvariantCulture), step.Associations, step.Summary, p.DiskWall);
                     row.Marked = step.Saturated;
                     if (step.Saturated) row.Note = "saturated: " + p.Saturation.Reason;
                     if (p.Saturation != null && step.Step == p.Saturation.BestStep) row.Note = string.IsNullOrEmpty(row.Note) ? "highest throughput" : row.Note + ", highest throughput";
@@ -399,7 +460,7 @@ namespace DCST4.ViewModels
                 Rows.Add(Whole(p, "Whole soak"));
                 foreach (var window in p.Windows)
                 {
-                    Rows.Add(LoadSummaryRow.From($"Window {window.Window.ToString(CultureInfo.InvariantCulture)} ({window.StartSecond.ToString(CultureInfo.InvariantCulture)}-{window.EndSecond.ToString(CultureInfo.InvariantCulture)} s)", p.Settings.Associations, window.Summary));
+                    Rows.Add(LoadSummaryRow.From($"Window {window.Window.ToString(CultureInfo.InvariantCulture)} ({window.StartSecond.ToString(CultureInfo.InvariantCulture)}-{window.EndSecond.ToString(CultureInfo.InvariantCulture)} s)", p.Settings.Associations, window.Summary, p.DiskWall));
                 }
                 if (p.Degradation != null) Verdict += " " + p.Degradation.Description;
             }
@@ -416,7 +477,7 @@ namespace DCST4.ViewModels
 
         private static LoadSummaryRow Whole(PerformanceResult p, string label)
         {
-            var row = LoadSummaryRow.From(label, p.Settings.Associations, p.Summary);
+            var row = LoadSummaryRow.From(label, p.Settings.Associations, p.Summary, p.DiskWall);
             // Problems first, and in red: a refused store is what matters. How the run stopped is information.
             var problems = p.Summary?.Errors?.DescribeProblems();
             var stop = p.EndedByCeiling
@@ -432,6 +493,18 @@ namespace DCST4.ViewModels
             if (seconds >= 3600 && seconds % 3600 == 0) return (seconds / 3600).ToString("0", CultureInfo.InvariantCulture) + "h";
             if (seconds >= 60 && seconds % 60 == 0) return (seconds / 60).ToString("0", CultureInfo.InvariantCulture) + "m";
             return seconds.ToString("0.##", CultureInfo.InvariantCulture) + "s";
+        }
+
+        /// <summary>The disk test's numbers, a line per measure.</summary>
+        internal static string DescribeDisk(DiskProbeResult d)
+        {
+            Func<double, string> n = v => v.ToString(v >= 100 ? "N0" : "0.0", CultureInfo.InvariantCulture);
+            Func<LatencySummary, string> latency = l => l == null ? string.Empty : $", p50 {LoadSummaryRow.Ms(l.P50Ms)} ms, p95 {LoadSummaryRow.Ms(l.P95Ms)} ms, max {LoadSummaryRow.Ms(l.MaxMs)} ms";
+            return $"Disk of {d.Settings?.Folder}" + (d.FileSystem != null ? $" ({d.DriveType}, {d.FileSystem})" : d.DriveType != null ? $" ({d.DriveType})" : string.Empty) + ":\n"
+                + $"Sequential write, flushed: {n(d.SequentialMegabytesPerSecond)} MB/s\n"
+                + $"Small files of {(d.SmallFileBytes / 1000).ToString(CultureInfo.InvariantCulture)} KB, each flushed and closed: {n(d.SmallFilesPerSecond)} files/s, {n(d.SmallFilesMegabytesPerSecond)} MB/s{latency(d.SmallFileLatency)}\n"
+                + $"4 KB write and flush{latency(d.FsyncLatency).Replace(", p50", ": p50")}\n"
+                + $"Random 4 KB writes, written through: {n(d.RandomIops)} IOPS{latency(d.RandomLatency)}";
         }
     }
 }

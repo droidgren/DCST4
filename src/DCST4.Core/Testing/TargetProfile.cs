@@ -39,6 +39,12 @@ namespace DCST4.Core.Testing
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DicomEndpoint QueryRetrieve { get; set; }
+        /// <summary>
+        /// How fast the storage of the destination's host is without DICOM, measured there with fio, diskspd or disk-wall.
+        /// The load tests read their throughput against it. Null when not known.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DCST4.Core.Disk.DiskWall DiskWall { get; set; }
 
         /// <summary>Where C-FIND, C-MOVE and C-GET go.</summary>
         [JsonIgnore]
@@ -59,6 +65,7 @@ namespace DCST4.Core.Testing
             LocalScpPort = LocalScpPort,
             UidRoot = UidRoot?.Trim(),
             QueryRetrieve = QueryRetrieve?.Trimmed(),
+            DiskWall = DiskWall?.Clone(),
         };
 
         /// <summary>Returns the first problem with this profile, or null if it is valid.</summary>
@@ -73,6 +80,9 @@ namespace DCST4.Core.Testing
 
             var queryProblem = QueryRetrieve?.Validate();
             if (queryProblem != null) return "Q/R server: " + queryProblem;
+
+            var wallProblem = DiskWall?.Validate();
+            if (wallProblem != null) return wallProblem;
 
             if (LocalScpPort < 1 || LocalScpPort > 65535) return $"Local SCP port {LocalScpPort} is invalid. It must be between 1 and 65535.";
 

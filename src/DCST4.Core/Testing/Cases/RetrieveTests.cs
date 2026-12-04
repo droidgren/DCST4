@@ -96,7 +96,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>C-GET for each stored object type, with the objects coming back on the same association.</summary>
-    public sealed class RetrieveGetTest : ITestCase
+    public sealed class RetrieveGetTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "retrieve-cget";
         public string Name => "C-GET: every stored object type";
@@ -148,7 +148,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>C-MOVE of each stored object type to the local Storage SCP.</summary>
-    public sealed class RetrieveMoveTest : ITestCase
+    public sealed class RetrieveMoveTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "retrieve-cmove";
         public string Name => "C-MOVE: every stored object type";
@@ -262,7 +262,7 @@ namespace DCST4.Core.Testing.Cases
     }
 
     /// <summary>A dedicated answer to why a C-MOVE does not arrive, which is usually a matter of how the two systems are set up.</summary>
-    public sealed class RetrieveMoveDiagnosticTest : ITestCase
+    public sealed class RetrieveMoveDiagnosticTest : ITestCase, INeedsStoredObjects
     {
         public string Id => "retrieve-cmove-diagnostic";
         public string Name => "C-MOVE: can the system reach this computer?";

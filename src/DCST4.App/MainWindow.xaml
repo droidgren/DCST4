@@ -663,7 +663,9 @@
                             <Button Content="Open report" Width="85" Margin="6,0,0,0" Command="{Binding OpenPerformanceReportCommand}"
                                     ToolTip="Open the report of the last run on this tab in the browser: one HTML file with the settings, the charts and the tables. It is saved beside the result files. To compare runs, use Compare runs... on the Tests tab" ToolTipService.ShowOnDisabled="True"/>
                             <Button Content="Performance settings..." Width="140" Margin="6,0,0,0" Click="PerformanceSettingsButton_Click" IsEnabled="{Binding IsIdle}"
-                                    ToolTip="Associations, how often a new association is opened, the PDU length, the duration, count and rate of each test, the ramp steps, the soak's snapshots, Max instances, the warm-up and time-to-available"/>
+                                    ToolTip="Associations, how often a new association is opened, the PDU length, the duration, count and rate of each test, the ramp steps, the soak's snapshots, Max instances, the warm-up, time-to-available, and the disk wall"/>
+                            <Button Content="Measure disk wall" Width="115" Margin="6,0,0,0" Command="{Binding MeasureDiskCommand}"
+                                    ToolTip="Measures the disk of the folder set in Performance settings, on this computer, without DICOM: sequential write, small files each flushed and closed, flush latency and random 4 KB writes. Nothing is sent to the destination. Afterwards it offers the result as the destination's disk wall, which is right when DCST4 runs on the destination's host or the folder is its storage. The load tests then show their throughput as a share of it."/>
                             <TextBlock Text="Test:" VerticalAlignment="Center" Margin="12,0,4,0"/>
                             <ComboBox ItemsSource="{Binding Performance.Modes}" SelectedItem="{Binding Performance.SelectedMode, Mode=TwoWay}" Width="300" IsEnabled="{Binding IsIdle}" ToolTip="Which performance test to run: steady load, a ramp of more and more associations, or a long soak.&#x0a;&#x0a;Default: Load: throughput and latency."/>
                             <TextBlock Text="Mix:" VerticalAlignment="Center" Margin="12,0,4,0"/>
@@ -686,6 +688,8 @@
                                 <TextBox DockPanel.Dock="Top" Text="{Binding Performance.Verdict, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,2,0,2"/>
                                 <TextBox DockPanel.Dock="Bottom" Text="{Binding Performance.Files, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#FF505050" Margin="0,2,0,0"/>
                                 <TextBox DockPanel.Dock="Bottom" Text="{Binding Performance.Availability, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,2,0,0"/>
+                                <TextBox DockPanel.Dock="Top" Text="{Binding Performance.DiskText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,0,0,2"
+                                         Visibility="{Binding Performance.HasDiskText, Converter={StaticResource BoolToVisibility}}"/>
                                 <DataGrid ItemsSource="{Binding Performance.Rows}" AutoGenerateColumns="False" IsReadOnly="True"
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#FFE0E0E0"
                                           ClipboardCopyMode="IncludeHeader" Background="White">
@@ -709,6 +713,8 @@
                                         <DataGridTextColumn Header="Stored" Binding="{Binding Stored}" Width="60"/>
                                         <DataGridTextColumn Header="Stored/s" Binding="{Binding StoredPerSecond}" Width="65"/>
                                         <DataGridTextColumn Header="MB/s" Binding="{Binding MegabytesPerSecond}" Width="55"/>
+                                        <DataGridTextColumn Header="% files wall" Binding="{Binding WallFiles}" Width="75"/>
+                                        <DataGridTextColumn Header="% MB wall" Binding="{Binding WallMegabytes}" Width="70"/>
                                         <DataGridTextColumn Header="p50 ms" Binding="{Binding LatencyP50}" Width="60"/>
                                         <DataGridTextColumn Header="p95 ms" Binding="{Binding LatencyP95}" Width="60"/>
                                         <DataGridTextColumn Header="p99 ms" Binding="{Binding LatencyP99}" Width="60"/>

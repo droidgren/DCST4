@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace DCST4.Core.Testing
 {
-    public enum TestCategory { Capability, Integrity, Limits, Performance }
+    public enum TestCategory { Capability, Integrity, Limits, Performance, Disk }
 
     /// <summary>The names are written to the result files as they stand. Renaming one breaks comparison across versions.</summary>
     public enum TestResultClass
@@ -78,6 +78,12 @@ namespace DCST4.Core.Testing
         Task<TestResult> ExecuteAsync(TestContext context, CancellationToken token);
     }
 
+    /// <summary>
+    /// A test that works on what a store test stored earlier in the same run, and ends in INDETERMINATE without it. The
+    /// front-ends warn before a run that has such a test and no store test, see <see cref="TestCatalog.MissingStoreTest"/>.
+    /// </summary>
+    public interface INeedsStoredObjects { }
+
     /// <summary>A raw DIMSE status as the system under test sent it.</summary>
     public sealed class DimseStatusRecord
     {
@@ -126,6 +132,9 @@ namespace DCST4.Core.Testing
         /// <summary>Only set by the load, ramp and soak tests.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public PerformanceResult Performance { get; set; }
+        /// <summary>Only set by disk-wall.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DCST4.Core.Disk.DiskProbeResult Disk { get; set; }
     }
 
     /// <summary>
@@ -154,6 +163,9 @@ namespace DCST4.Core.Testing
         public int? QueryRetrievePort { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string QueryRetrieveCalledAe { get; set; }
+        /// <summary>The disk wall entered with the destination. Null if it had none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DCST4.Core.Disk.DiskWall DiskWall { get; set; }
 
         public static ResultProfile From(TargetProfile profile) => new ResultProfile
         {
@@ -173,6 +185,7 @@ namespace DCST4.Core.Testing
             QueryRetrieveHost = profile.QueryRetrieve?.Host,
             QueryRetrievePort = profile.QueryRetrieve?.Port,
             QueryRetrieveCalledAe = profile.QueryRetrieve?.CalledAe,
+            DiskWall = profile.DiskWall == null || profile.DiskWall.IsEmpty ? null : profile.DiskWall.Clone(),
         };
     }
 
@@ -185,8 +198,9 @@ namespace DCST4.Core.Testing
         /// 5: added the limits section of the limit, fault and TLS tests. 6: added the performance section of the load tests.
         /// 7: added the realism level and the lossy compression settings of the generated data. 8: added the retrieve matrix
         /// of retrieve-syntaxes and the raw status of a matrix cell. 9: added the separate Query/Retrieve server to the profile.
+        /// 10: added the disk section of disk-wall, the disk wall of the profile and the disk wall a load test was read against.
         /// </summary>
-        public const int CurrentSchemaVersion = 9;
+        public const int CurrentSchemaVersion = 10;
 
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
         public string ToolVersion { get; set; }
