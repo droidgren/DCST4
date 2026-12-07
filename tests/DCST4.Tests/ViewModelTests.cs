@@ -1659,7 +1659,8 @@ namespace DCST4.Tests
             vm.Confirm = message => true;
             Scp.Reset();
             await h.Execute(vm.RunPerformanceCommand);
-            check("A load run with a wall shows its share", p.Rows.Count == 1 && p.Rows[0].WallFiles.EndsWith(" %", StringComparison.Ordinal) && p.HasDiskText && p.DiskText.StartsWith("Disk wall: 1 MB/s, 2 files/s", StringComparison.Ordinal), p.DiskText);
+            check("A load run with a wall shows its share in the table and the wall in the plan", p.Rows.Count == 1 && p.Rows[0].WallFiles.EndsWith(" %", StringComparison.Ordinal) && p.Rows[0].WallMegabytes.EndsWith(" %", StringComparison.Ordinal)
+                && !p.HasDiskText && p.PlanText.Contains("Disk wall: 1 MB/s, 2 files/s"), p.PlanText);
 
             var wallDialog = new PerformanceSettingsViewModel(p, vm.BuildDiskWall(), vm.SetDiskWall);
             check("Settings wallDialog: shows the wall and the disk test", wallDialog.WallMegabytesPerSecond == "1" && wallDialog.WallFilesPerSecond == "2" && wallDialog.DiskFolder == diskFolder && wallDialog.DiskMegabytes == "4", wallDialog.WallMegabytesPerSecond);
@@ -2554,6 +2555,14 @@ namespace DCST4.Tests
                     && performanceBoxes.Where(b => b.Name != "WallNoteBox" && b.Name != "DiskFolderBox").All(b => b.Text.Length > 0),
                     string.Join("\n", performanceProblems) + " " + performanceBoxes.Count);
                 check("Performance settings: a note says where the result files are set", pointsToResults(performanceContent), null);
+                // The window is 640 wide with its borders, and a horizontal row that is too long is cut off without a trace.
+                performanceContent.Measure(new Size(624, 1200));
+                performanceContent.Arrange(new Rect(0, 0, 624, performanceContent.DesiredSize.Height));
+                performanceContent.UpdateLayout();
+                var cutOff = LogicalDescendants(performanceContent).OfType<FrameworkElement>().Where(e => e is TextBox || e is TextBlock || e is Button)
+                    .Where(e => e.TransformToAncestor(performanceContent).TransformBounds(new Rect(e.RenderSize)).Right > 624 - 15)
+                    .Select(e => e.Name.Length > 0 ? e.Name : (e as TextBlock)?.Text ?? e.GetType().Name).ToList();
+                check("Performance settings: nothing is cut off at the right edge", cutOff.Count == 0, string.Join("; ", cutOff));
                 var groups = LogicalDescendants(performanceContent).OfType<GroupBox>().Select(g => (string)g.Header).ToList();
                 check("Performance settings: Every test comes right after Associations, and the disk wall last", groups.Count == 7 && groups[0] == "Associations" && groups[1] == "Every test" && groups[6] == "Disk wall", string.Join(", ", groups));
                 check("Performance tab: no settings boxes left, only the test and the mix", LogicalDescendants(content).OfType<TextBox>().All(t => !(System.Windows.Data.BindingOperations.GetBindingExpression(t, TextBox.TextProperty)?.ParentBinding.Path.Path ?? string.Empty).StartsWith("Performance.", StringComparison.Ordinal)

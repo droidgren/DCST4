@@ -688,7 +688,7 @@
                                 <TextBox DockPanel.Dock="Top" Text="{Binding Performance.Verdict, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,2,0,2"/>
                                 <TextBox DockPanel.Dock="Bottom" Text="{Binding Performance.Files, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#FF505050" Margin="0,2,0,0"/>
                                 <TextBox DockPanel.Dock="Bottom" Text="{Binding Performance.Availability, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,2,0,0"/>
-                                <TextBox DockPanel.Dock="Top" Text="{Binding Performance.DiskText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Margin="0,0,0,2"
+                                <TextBox DockPanel.Dock="Top" Text="{Binding Performance.DiskText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Margin="0,0,0,2"
                                          Visibility="{Binding Performance.HasDiskText, Converter={StaticResource BoolToVisibility}}"/>
                                 <DataGrid ItemsSource="{Binding Performance.Rows}" AutoGenerateColumns="False" IsReadOnly="True"
                                           HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#FFE0E0E0"

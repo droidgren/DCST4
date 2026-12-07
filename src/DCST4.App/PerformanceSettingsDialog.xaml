@@ -24,6 +24,9 @@
         </Style>
     </Window.Resources>
     <StackPanel Margin="15">
+        <!-- The groups scroll on a low screen, so that OK and Cancel are always on it. The height is set in the code. -->
+        <ScrollViewer x:Name="SettingsScroller" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
         <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Foreground="#FF505050"
                    Text="The settings of the three Performance tests. The test and the mix are chosen on the Performance tab. Every image sent is a new object on the destination, and Max instances caps every run."/>
 
@@ -212,6 +215,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <Label Grid.Row="0" Content="Destination's disk wall:" ToolTip="{Binding ToolTip, ElementName=WallMegabytesBox}"/>
@@ -220,7 +224,7 @@
                              ToolTip="How fast the storage of the destination's host is on its own, without DICOM: sequential write to durable storage in MB/s, and files of about one object created, written and flushed one by one per second. Measure it on that host, with fio or diskspd, or with Measure disk wall on the Performance tab when DCST4 runs there. The load tests then show stored/s and MB/s as a share of it, so a number from one host says something on another. Kept with the destination when you click Save beside the profile. 0 is not known.&#x0a;&#x0a;Default: 0 and 0, no wall."/>
                     <TextBlock Style="{StaticResource Unit}" Text="MB/s" Margin="6,0,12,0"/>
                     <TextBox x:Name="WallFilesBox" Width="70" Text="{Binding WallFilesPerSecond, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=WallMegabytesBox}"/>
-                    <TextBlock Style="{StaticResource Unit}" Text="files/s, measured on the destination's host (0 is not known)"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="files/s (0 is not known)"/>
                 </StackPanel>
 
                 <Label Grid.Row="1" Content="Measured with:" ToolTip="{Binding ToolTip, ElementName=WallNoteBox}"/>
@@ -242,7 +246,9 @@
                     <TextBox Width="45" Text="{Binding DiskFiles, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
                     <TextBlock Style="{StaticResource Unit}" Text="files of" Margin="4,0,4,0"/>
                     <TextBox Width="45" Text="{Binding DiskFileKilobytes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
-                    <TextBlock Style="{StaticResource Unit}" Text="KB," Margin="4,0,8,0"/>
+                    <TextBlock Style="{StaticResource Unit}" Text="KB," Margin="4,0,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
                     <TextBox Width="45" Text="{Binding DiskFsyncs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
                     <TextBlock Style="{StaticResource Unit}" Text="flushes, random writes for" Margin="4,0,4,0"/>
                     <TextBox Width="35" Text="{Binding DiskRandomSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding ToolTip, ElementName=DiskMegabytesBox}"/>
@@ -250,6 +256,8 @@
                 </StackPanel>
             </Grid>
         </GroupBox>
+        </StackPanel>
+        </ScrollViewer>
 
         <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#FF505050"
                    Text="Which result files a run writes, and where, is set in Settings &gt; Test and Performance Results."/>

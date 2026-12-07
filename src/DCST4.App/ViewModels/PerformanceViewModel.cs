@@ -438,9 +438,8 @@ namespace DCST4.ViewModels
             Rows.Clear();
             var p = result.Performance;
             Verdict = result.Result + ": " + result.Explanation;
-            DiskText = result.Disk != null ? DescribeDisk(result.Disk)
-                : p?.DiskWall != null ? "Disk wall: " + p.DiskWall.Describe() + "." + (p.DiskWall.DescribeShare(p.Summary) is string share ? " " + (p.Steps != null ? "The best step: " : string.Empty) + share + "." : string.Empty)
-                : null;
+            // A load run's wall is in the plan and its share in the table, which has little room as it is.
+            DiskText = result.Disk != null ? DescribeDisk(result.Disk) : null;
             if (p == null) return;
 
             if (p.Steps != null)
