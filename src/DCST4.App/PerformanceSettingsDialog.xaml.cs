@@ -11,6 +11,8 @@ namespace DCST4
         public PerformanceSettingsDialog(PerformanceSettingsViewModel settings)
         {
             InitializeComponent();
+            // Room for the title bar, the note and the buttons below the groups.
+            SettingsScroller.MaxHeight = SystemParameters.WorkArea.Height - 160;
             _settings = settings;
             DataContext = settings;
         }
