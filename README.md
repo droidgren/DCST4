@@ -1,6 +1,6 @@
 # DCST4 – DICOM C-Store Tester 4
 
-![Version](https://img.shields.io/badge/version-1.14.0-blue) ![Platform](https://img.shields.io/badge/platform-.NET%20Framework%204.8%20WPF-512BD4) ![fo-dicom](https://img.shields.io/badge/fo--dicom-5.2.6-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
+![Version](https://img.shields.io/badge/version-1.14.1-blue) ![Platform](https://img.shields.io/badge/platform-.NET%20Framework%204.8%20WPF-512BD4) ![fo-dicom](https://img.shields.io/badge/fo--dicom-5.2.6-green) ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 A Windows tool for testing a PACS or any DICOM Storage SCP. It generates clearly marked test images that behave like the output of a real modality, and sends them with C-STORE.
 
@@ -1152,7 +1152,7 @@ DCMTK has no IOD validator, so this does not prove that every attribute an IOD r
 
 The dataset profiles added in 1.4.0 were checked once by hand with DCMTK 3.7.1, on 362 files covering every profile in both uncompressed syntaxes, the character set and edge-case variants, every codec on single-frame and multi-frame images, odd matrices and several patients:
 
-- `dcmftest`, `dcmdump` and `dcm2xml` pass with no warnings. The first run found fragments of odd length from the HTJ2K encoder, which are now padded and covered by a check in the tests.
+- `dcmftest`, `dcmdump` and `dcm2xml` pass with no warnings. The first run found fragments of odd length from the HTJ2K encoder. They were padded by DCST4, and since PureCodecs 0.6.0 by the encoder itself, and a check in the tests covers it.
 - `dsrdump`, `drtdump`, `dcmpschk` and `dcmdecap` read the SR, Key Object, RT Structure Set, Presentation State and PDF objects. `drtdump` found a nested edge-case item without its required attributes, which is fixed. Its remaining remark is the empty Specific Character Set of that variant. `dcmpschk` rejects Swedish letters only in ISO_IR 192, because DCMTK's VR checker does not support that character set.
 - `dcmdjpeg`, `dcmdjpls` and `dcmdrle` decode the 48 lossless JPEG, JPEG-LS and RLE files to pixels identical to the manifest's frames. Decoded lossy files have a PSNR of 42 dB or more. DCMTK has no JPEG 2000 or HTJ2K decoder, so those were checked only with PureCodecs' own decoder.
 - After `dcmconv` rewrites every uncompressed file as Implicit VR, Explicit VR, Deflated and UTF-8, the normalized hash and the frame hashes still match the manifest.
@@ -1237,6 +1237,14 @@ What this means for a reader: compare a system with itself only over several run
 | Series of a Performance test, written as it runs | Next to the result files, as `DCST4-run-<start>-<test id>.csv`, and for the soak also `-windows.csv` |
 
 ## Changelog
+
+### 1.14.1
+
+Changed:
+
+- FoDicom.PureCodecs 0.6.0, from 0.5.2. Its JPEG, JPEG-LS, JPEG 2000, HTJ2K and RLE codecs are faster, and some of its fixes change the bytes they write. A dataset made with a fixed seed has the same UIDs and frames before encoding as in 1.14.0, and the same files in JPEG and RLE, but its JPEG-LS, JPEG 2000 and HTJ2K files differ. A dataset's manifest records the new version
+- PureCodecs now pads a JPEG 2000 or HTJ2K fragment of odd length itself, so DCST4 no longer does. The files are the same
+- Serilog 4.4.2, Serilog.Sinks.File 8.0.0 and Serilog.Extensions.Logging 11.0.1, which brings Microsoft.Extensions.Logging 11. The log is written as before. The files in `libs\` have the same names
 
 ### 1.14.0
 
