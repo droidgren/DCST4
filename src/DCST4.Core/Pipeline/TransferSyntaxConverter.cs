@@ -8,7 +8,6 @@ using FellowOakDicom.Imaging;
 using FellowOakDicom.Imaging.Codec;
 using FellowOakDicom.IO.Buffer;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -24,8 +23,6 @@ namespace DCST4.Core.Pipeline
         private const string ImageTypeDerived = "DERIVED";
         /// <summary>The start of Derivation Description when a lossy setting other than the default was used.</summary>
         public const string DerivationPrefix = "Lossy compressed by DCST4: ";
-        /// <summary>The tag and length in front of each fragment. The Basic Offset Table counts them.</summary>
-        private const uint FragmentItemHeaderBytes = 8;
         /// <summary>A frame of 4096 x 4096 at 16 bits is 32 MB as drawn, so this many are at most half a gigabyte.</summary>
         private const int MaxFramesEncodedAtOnce = 16;
         /// <summary>Small frames are not worth a collection after every batch.</summary>
@@ -80,7 +77,6 @@ namespace DCST4.Core.Pipeline
             // The transcoder adds Number of Frames, which a single-frame IOD does not have.
             if (!file.Dataset.Contains(DicomTag.NumberOfFrames)) converted.Dataset.Remove(DicomTag.NumberOfFrames);
             UseOtherByteForEncapsulatedPixelData(converted.Dataset);
-            PadOddFragments(converted.Dataset);
             if (syntax.IsLossy) MarkLossy(converted.Dataset, syntax, uncompressedSize, lossy);
             return converted;
         }
@@ -155,41 +151,6 @@ namespace DCST4.Core.Pipeline
             }
 
             return WithFileMeta(file, result);
-        }
-
-        /// <summary>
-        /// Every fragment must have even length (PS3.5 A.4), but the HTJ2K encoder can leave one odd. DCMTK warns about those files,
-        /// and a strict PACS could reject them. A fragment that grows moves the ones after it, so the Basic Offset Table follows.
-        /// </summary>
-        private static void PadOddFragments(DicomDataset dataset)
-        {
-            var sequence = dataset.GetDicomItem<DicomItem>(DicomTag.PixelData) as DicomFragmentSequence;
-            if (sequence == null || sequence.Fragments.All(f => f.Size % 2 == 0)) return;
-
-            var movedTo = new Dictionary<uint, uint>();
-            uint oldPosition = 0;
-            uint newPosition = 0;
-            for (var i = 0; i < sequence.Fragments.Count; i++)
-            {
-                var fragment = sequence.Fragments[i];
-                movedTo[oldPosition] = newPosition;
-                oldPosition += (uint)fragment.Size + FragmentItemHeaderBytes;
-
-                if (fragment.Size % 2 != 0)
-                {
-                    // A new array is one byte longer than the encoded stream, and the added byte is zero.
-                    var padded = new byte[fragment.Size + 1];
-                    fragment.GetByteRange(0, (int)fragment.Size, padded);
-                    fragment = new MemoryByteBuffer(padded);
-                    sequence.Fragments[i] = fragment;
-                }
-                newPosition += (uint)fragment.Size + FragmentItemHeaderBytes;
-            }
-
-            for (var i = 0; i < sequence.OffsetTable.Count; i++)
-            {
-                if (movedTo.TryGetValue(sequence.OffsetTable[i], out var moved)) sequence.OffsetTable[i] = moved;
-            }
         }
 
         /// <summary>

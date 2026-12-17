@@ -635,7 +635,8 @@ namespace DCST4.Tests
                 var pixelData = DicomPixelData.Create(read.Dataset);
                 check($"{label}: every frame is there", pixelData.NumberOfFrames == entry.FrameSha256.Count, pixelData.NumberOfFrames.ToString());
 
-                // Found by DCMTK: the HTJ2K encoder can leave a fragment with odd length.
+                // Found by DCMTK: the HTJ2K encoder of PureCodecs before 0.6.0 could leave a fragment with odd length. It pads them
+                // itself now, so DCST4 no longer does, and this check is what notices if that changes.
                 var fragments = read.Dataset.GetDicomItem<DicomFragmentSequence>(DicomTag.PixelData);
                 check($"{label}: every fragment has even length", fragments.Fragments.All(f => f.Size % 2 == 0), string.Join(",", fragments.Fragments.Select(f => f.Size)));
                 if (fragments.OffsetTable.Count == fragments.Fragments.Count && fragments.Fragments.Count > 1)
