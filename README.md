@@ -1216,7 +1216,7 @@ What this means for a reader: compare a system with itself only over several run
 | Package                  | Use                                                          | Licence    |
 | ------------------------ | ------------------------------------------------------------ | ---------- |
 | fo-dicom 5.2.6           | DICOM                                                        | MS-PL      |
-| FoDicom.PureCodecs 0.5.2 | JPEG, JPEG-LS, JPEG 2000, HTJ2K and RLE. Managed code, no native DLL. Pre-1.0. | MS-PL      |
+| FoDicom.PureCodecs 0.6.0 | JPEG, JPEG-LS, JPEG 2000, HTJ2K and RLE. Managed code, no native DLL. Pre-1.0. | MS-PL      |
 | Serilog                  | Logging                                                      | Apache-2.0 |
 | System.Text.Json         | Target profiles, result files and manifests, and reading result files back for reports. Comes with fo-dicom. | MIT        |
 
